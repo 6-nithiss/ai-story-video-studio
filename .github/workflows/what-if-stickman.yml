@@ -102,6 +102,7 @@ jobs:
             TAG="what-if-$GITHUB_RUN_ID"
           fi
           gh release create "$TAG" /tmp/what-if-result/final.mp4 --title "What If Animation $GITHUB_RUN_NUMBER" --notes "Code-drawn visuals and original narration. Direct MP4 download."
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name == "final.mp4" and .state == "uploaded" and .size > 0) | .browser_download_url' | grep -q "/final.mp4$"
           URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/final.mp4"
           echo "### Download the finished MP4 directly" >> "$GITHUB_STEP_SUMMARY"
           echo "$URL" >> "$GITHUB_STEP_SUMMARY"
