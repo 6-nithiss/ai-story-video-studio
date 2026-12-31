@@ -3,7 +3,7 @@ import {AbsoluteFill,Audio,staticFile,useCurrentFrame} from 'remotion';
 import {Hero,LOOKS,basePose,KitDefs,type Expr} from '../engine';
 import episode from './auto.json';
 
-type Scene={index:number;text:string;theme:string;start:number;end:number};
+type Scene={index:number;text:string;theme:string;action?:string;start:number;end:number};
 const scenes=episode.scenes as Scene[];
 const total=episode.total;
 const styles:Record<string,[string,string]>={
@@ -81,6 +81,216 @@ function Visual({s,f}:{s:Scene;f:number}){
   </svg>
  </AbsoluteFill>;
 }
-const Main=()=>{const f=useCurrentFrame();const s=scenes.find(x=>f>=x.start&&f<x.end)||scenes[scenes.length-1];return <AbsoluteFill><Visual s={s} f={f}/><Audio src={staticFile('auto/voice.mp3')}/></AbsoluteFill>};
-const Board=()=>{const f=useCurrentFrame();const s=scenes[Math.min(f,scenes.length-1)];return <Visual s={s} f={Math.floor((s.start+s.end)/2)}/>};
+
+// Story director v2: action-based shots, rather than a looping topic icon.
+// Each shot is a deterministic, reusable animation keyed to the spoken beat.
+type Cue={text:string;start:number;end:number};
+const cues: Cue[]= ((episode as unknown) as {words?:Cue[]}).words||[];
+const B={night:'#0A1226',warm:'#DDAF82',teal:'#8DDEDD',white:'#F8F5F1'};
+function nudge(n:number){return Math.max(0,Math.min(1,n));}
+function Atmosphere({f,mode}:{f:number;mode:string}){
+ const sec=f/30;
+ const indoors=['coffee','window','thinking','sleep','money','question'].includes(mode);
+ const city=['city','running'].includes(mode);
+ const space=['earth','dark','space'].includes(mode);
+ const icy=mode==='ice';
+ const top=icy?'#112843':space?'#090D27':indoors?'#1D172D':city?'#152A43':'#10213C';
+ const floor=icy?'#31465D':indoors?'#30283D':'#253349';
+ return <g>
+  <defs>
+   <linearGradient id="storySky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stopColor={top}/>
+    <stop offset="1" stopColor={icy?'#7291A8':'#60445D'}/>
+   </linearGradient>
+   <radialGradient id="storyLamp"><stop offset="0" stopColor="#FFD29A" stopOpacity=".4"/><stop offset="1" stopColor="#FFD29A" stopOpacity="0"/></radialGradient>
+   <radialGradient id="storyBlue"><stop offset="0" stopColor="#69B8FF" stopOpacity=".35"/><stop offset="1" stopColor="#69B8FF" stopOpacity="0"/></radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#storySky)"/>
+  {space?<g>{stars.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={p.r} opacity={.22+(i%5)*.11} fill="#F4F6FF"/>)}</g>:null}
+  {indoors?<g>
+   <rect x="180" y="240" width="1530" height="670" rx="18" fill="#3B3044" opacity=".8"/>
+   <rect x="220" y="265" width="1450" height="600" fill="#342B3F" opacity=".85"/>
+   <rect x="1040" y="290" width="410" height="350" fill="#111D3B" stroke="#B6A0B5" strokeWidth="21"/>
+   <line x1="1245" y1="292" x2="1245" y2="640" stroke="#B6A0B5" strokeWidth="14"/>
+   <circle cx="1394" cy="350" r="33" fill="#FFF2CE" opacity=".75"/>
+   <rect x="100" y="855" width="1700" height="245" fill={floor}/>
+   <rect x="120" y="856" width="1650" height="14" fill="#695060"/>
+   <rect x="280" y="745" width="475" height="24" rx="8" fill="#AF826F"/>
+   <rect x="304" y="768" width="24" height="170" fill="#694451"/>
+   <rect x="700" y="768" width="24" height="170" fill="#694451"/>
+   <circle cx="700" cy="550" r="400" fill="url(#storyLamp)" opacity=".4"/>
+  </g>:null}
+  {city?<g>
+   <circle cx="1550" cy="260" r="340" fill="url(#storyLamp)"/>
+   {Array.from({length:12},(_,i)=><g key={i}>
+      <rect x={i*165-40} y={320+(i*97)%240} width="150" height={690-(i*97)%240} fill={i%2?'#23344C':'#253C4D'} stroke="#324659" strokeWidth="4"/>
+      {Array.from({length:3},(_,j)=><rect key={j} x={i*165+j*39-5} y={500+(i*97)%145} width="19" height="32" fill="#FFD99A" opacity={i%3===0?.88:.32}/>)}
+     </g>)}
+   <rect y="922" width="1920" height="158" fill="#1D2738"/>
+   <path d="M 0 1000 L 1920 1000" stroke="#D3B788" strokeDasharray="90 82" strokeWidth="9" opacity=".65"/>
+  </g>:null}
+  {!indoors&&!city&&!space?<rect x="0" y="900" width="1920" height="180" fill={floor} opacity=".6"/>:null}
+  {icy?Array.from({length:26},(_,i)=><circle key={i} cx={(i*123+f*(i%2?2:-1)+3000)%1920} cy={(i*159+f*2)%900} r={2+i%4} fill="#D8F6FF" opacity=".6"/>):null}
+  {!space&&!city?<circle cx="1660" cy="290" r="510" fill="url(#storyBlue)" opacity=".35"/>:null}
+ </g>;
+}
+function ClockGraphic({x,y,t,frozen=false}:{x:number;y:number;t:number;frozen?:boolean}){
+ const angle=frozen?0.9:t*.85;
+ const handX=Math.sin(angle)*138,handY=-Math.cos(angle)*138;
+ return <g transform={'translate('+x+' '+y+')'}>
+  <circle r="245" fill="#242943" stroke="#D6D2E2" strokeWidth="19"/>
+  <circle r="208" fill="none" stroke="#A4B8D4" strokeWidth="3" opacity=".35"/>
+  {Array.from({length:12},(_,i)=><path key={i} transform={'rotate('+(i*30)+')'} d="M 0 -189 L 0 -164" stroke="#FFFFFF" strokeWidth="9" strokeLinecap="round"/>)}
+  <path d={'M 0 0 L '+handX+' '+handY} stroke="#F1BD80" strokeWidth="15" strokeLinecap="round"/>
+  <path d="M 0 0 L 90 75" stroke="#E5EDF7" strokeWidth="12" strokeLinecap="round"/>
+  <circle r="18" fill="#F6E7C9"/>
+  {frozen?<text y="320" fontSize="58" textAnchor="middle" fill="#F5D3A3" fontWeight="bold">FROZEN</text>:null}
+ </g>;
+}
+function EarthGraphic({t,dark=false}:{t:number;dark?:boolean}){
+ return <g>
+   <circle cx="1350" cy="490" r="270" fill="#2B7BB3" stroke="#76C1E8" strokeWidth="8"/>
+   <path d="M 1220 300 Q 1480 190 1530 410 L 1425 420 L 1390 530 L 1240 565 L 1170 480 Z" fill="#62BA94" transform={'translate('+(Math.sin(t*.4)*45)+' 0)'}/>
+   <path d="M 1480 560 L 1570 610 L 1500 715 L 1400 690 L 1380 610Z" fill="#6EBC8E"/>
+   {dark?<path d="M 1325 225 A 270 270 0 1 0 1325 755 Q 1430 500 1325 225Z" fill="#080E1E" opacity={Math.min(.96,.65+t*.08)}/>:null}
+   <ellipse cx="1350" cy="490" rx="405" ry="115" fill="none" stroke="#93D6FF" strokeWidth="5" opacity=".4" transform="rotate(-18 1350 490)"/>
+   <circle cx={1350+Math.cos(t*.7)*387} cy={490+Math.sin(t*.7)*103} r="30" fill="#DFDDE4"/>
+ </g>;
+}
+function StoryObject({s,t,shot}:{s:Scene;t:number;shot:number}){
+ const mode=s.action||s.theme;
+ const pulse=1+.07*Math.sin(t*2.4);
+ if(mode==='time'||mode==='question')
+  return <g><ClockGraphic x={1355} y={440} t={t} frozen={mode==='time'&&/stop|froze|frozen/i.test(s.text)}/>
+     <text x="1355" y="835" textAnchor="middle" fontSize="47" fontWeight="bold" fill="#F6DEC1">{mode==='question'?'WHAT WOULD YOU DO?':'TIME IS CHANGING'}</text></g>;
+ if(mode==='coffee'||mode==='window')
+  return <g>
+   {mode==='window'?<g><path d="M 1040 635 L 1450 635" stroke="#DBD3E4" strokeWidth="17"/>
+    <circle cx="1370" cy="360" r="135" fill="#C6DEFF" opacity=".12"/>
+    <text x="1250" y="720" textAnchor="middle" fontSize="47" fill="#DDEAFF">LOOK OUTSIDE</text></g>:null}
+   <ellipse cx="1340" cy="640" rx="205" ry="30" fill="#101322" opacity=".5"/>
+   <g transform={'translate(1335 '+(460+Math.sin(t*1.5)*65)+') rotate('+(Math.sin(t)*15)+')'}>
+    <rect x="-105" y="-115" width="210" height="205" rx="21" fill="#F6E6D7" stroke="#D2BDAF" strokeWidth="10"/>
+    <path d="M 108 -78 Q 242 -80 221 22 Q 209 74 105 53" fill="none" stroke="#F6E6D7" strokeWidth="32"/>
+    <path d="M -100 -28 L 106 -28" stroke="#B96A56" strokeWidth="20"/>
+    <ellipse cy="-108" rx="105" ry="22" fill="#6F4B3D"/>
+   </g>
+   <circle cx="1335" cy="462" r={215*pulse} fill="none" stroke="#B5F6FF" opacity=".32" strokeWidth="6"/>
+  </g>;
+ if(mode==='city')return <g>
+   {Array.from({length:5},(_,i)=><g key={i} transform={'translate('+(1060+i*158)+' 874)'} opacity=".65">
+    <circle cy="-138" r="26" fill="#A6B2CB"/>
+    <path d="M 0 -105 L 0 -20 M -39 -67 L 39 -67 M 0 -20 L -28 40 M 0 -20 L 29 40" stroke="#A6B2CB" strokeWidth="12" strokeLinecap="round"/>
+   </g>)}
+   <text x="1320" y="325" textAnchor="middle" fontSize="73" fill="#F9D68D" fontWeight="bold">EVERYTHING STOPS</text>
+ </g>;
+ if(mode==='running'||mode==='speed')return <g>
+   {Array.from({length:8},(_,i)=><path key={i} d={'M '+(810+i*15)+' '+(360+i*65)+' L '+(1500+i*20)+' '+(360+i*65)} stroke="#FFE3A9" opacity={.18+i*.065} strokeWidth="9" strokeLinecap="round"/>)}
+   <circle cx="1500" cy="440" r="205" fill="#283B52" stroke="#B4DCF5" strokeWidth="18"/>
+   <path d={'M 1500 440 L '+(1500+Math.sin(t*3)*160)+' '+(440-Math.cos(t*3)*160)} stroke="#FFCD74" strokeWidth="22" strokeLinecap="round"/>
+   <text x="1380" y="752" fontSize="62" fill="#F7E7C8" fontWeight="bold">REACTION!</text>
+ </g>;
+ if(mode==='thinking'||mode==='brain'||mode==='memory')
+  return <g>
+   {Array.from({length:8},(_,i)=><g key={i} transform={'translate('+(1040+(i%4)*165)+' '+(215+Math.floor(i/4)*330)+')'}>
+    <rect x="-65" y="-58" width="142" height="142" rx="25" fill="#35405F" stroke="#B6B5EE" strokeWidth="6" opacity=".7"/>
+    <text x="5" y="38" textAnchor="middle" fontSize="74" fill="#F8E2BB">{i%3===0?'?':i%3===1?'+' : '✓'}</text>
+   </g>)}
+   <circle cx="1395" cy="503" r={125*pulse} fill="#F1A9BF" stroke="#FFE0D7" strokeWidth="13" opacity=".85"/>
+   <text x="1395" y="527" textAnchor="middle" fontSize="74" fontWeight="bold" fill="#2C2436">{/500/.test(s.text)?'500 IQ':'IDEA'}</text>
+  </g>;
+ if(mode==='dark'||mode==='sun'||mode==='earth'||mode==='planet'||mode==='space'||mode==='gravity')return <g>
+   <EarthGraphic t={t} dark={mode==='dark'||/disappear|vanish/i.test(s.text)}/>
+   <circle cx="1180" cy="240" r={Math.max(0,72-t*13)} fill="#FFE6AC" opacity={mode==='dark'?Math.max(0,1-t/3):.9}/>
+  </g>;
+ if(mode==='sleep')return <g>
+   <rect x="1000" y="550" width="670" height="235" rx="24" fill="#6F5977"/>
+   <rect x="1040" y="575" width="170" height="105" rx="26" fill="#E4D4DF"/>
+   <rect x="1160" y="605" width="500" height="180" rx="34" fill="#7E9FCA" stroke="#C4D7E6" strokeWidth="12"/>
+   {Array.from({length:3},(_,i)=><text key={i} x={1300+i*95} y={440-i*85-Math.sin(t+i)*18} fontSize="88" fill="#D6C7FD">Z</text>)}
+  </g>;
+ if(mode==='ice')return <g><path d="M 940 835 L 1120 530 L 1210 660 L 1360 330 L 1660 840Z" fill="#A4D8EB" opacity=".7"/>
+   <path d="M 1000 860 L 1410 720 L 1650 860" stroke="#E8F7FF" strokeWidth="18" fill="none"/></g>;
+ if(mode==='water'||mode==='ocean')return <g>{Array.from({length:5},(_,i)=><path key={i} d={'M 880 '+(415+i*105)+' Q 1120 '+(365+i*105+Math.sin(t+i)*35)+' 1340 '+(415+i*105)+' T 1840 '+(415+i*105)} stroke="#78DDF6" strokeWidth="25" opacity={.8-i*.1} fill="none"/>)}</g>;
+ if(mode==='money')return <g>{Array.from({length:5},(_,i)=><g key={i} transform={'translate('+(960+i*145)+' '+(380+(i%2)*190+Math.sin(t+i)*45)+') rotate('+(Math.sin(t+i)*12)+')'}>
+   <rect width="195" height="113" rx="9" fill="#5A9A7D" stroke="#C3EACB" strokeWidth="8"/>
+   <text x="93" y="82" textAnchor="middle" fill="#EAFBD6" fontSize="78">$</text>
+  </g>)}</g>;
+ if(mode==='energy')return <g><path d="M 1400 200 L 1180 540 L 1370 555 L 1200 880 L 1700 430 L 1460 420 L 1620 210Z" fill="#FBD46F" stroke="#FFF2BB" strokeWidth="14" transform={'scale('+pulse+')'}/></g>;
+ return <g>
+   <circle cx="1390" cy="490" r={225*pulse} fill="#314763" stroke="#B7DCF0" strokeWidth="8"/>
+   <text x="1390" y="590" textAnchor="middle" fontSize="250" fill="#FFE2B1" fontWeight="bold">?</text>
+  </g>;
+}
+function ActionShot({s,f}:{s:Scene;f:number}){
+ const t=Math.max(0,(f-s.start)/30),mode=s.action||s.theme;
+ const running=mode==='running'||mode==='speed';
+ const heroX=running?380+Math.min(1,t/3)*340:mode==='thinking'?600:475;
+ const emote:Expr=mode==='thinking'?'smug':mode==='sleep'?'tired':mode==='city'||mode==='time'?'shock':mode==='coffee'?'worried':mode==='running'?'cool':'neutral';
+ const pose={...basePose,x:heroX,y:835,scale:1.88,
+   expr:emote,blink:f%93===3?1:0,
+   tilt:running?9+Math.sin(t*9)*7:Math.sin(t*1.4)*4,
+   headTilt:mode==='thinking'?-9:Math.sin(t*1.2)*6,
+   armL:{a:running?-36+Math.sin(t*12)*60:-22+Math.sin(t*1.6)*22,b:-32},
+   armR:{a:running?36-Math.sin(t*12)*60:36+Math.cos(t*1.6)*32,b:-38},
+   legL:{a:running?Math.sin(t*12)*50:3,b:running?12:0},
+   legR:{a:running?-Math.sin(t*12)*50:-3,b:running?-12:0},
+   glint:mode==='thinking'?.6:0,glintColor:'#B5E8FF'};
+ const title=styles[s.theme]||styles.question;
+ const camera=1+.035*nudge(t/3);
+ const offset=s.index%2?-19:19;
+ const localProgress=nudge((f-s.start)/Math.max(1,s.end-s.start));
+ const fade=nudge((f-s.start)/7)*nudge((s.end-f)/7);
+ return <AbsoluteFill>
+   <svg width="100%" height="100%" viewBox="0 0 1920 1080">
+     <KitDefs/>
+     <g transform={'translate('+(960-960*camera+offset)+' '+(540-540*camera)+') scale('+camera+')'}>
+       <Atmosphere f={f} mode={mode}/>
+       <StoryObject s={s} t={t} shot={s.index}/>
+       {!['space','earth','dark'].includes(mode)?<Hero pose={pose} rimId={mode==='ice'?'rimBlue':'rimR'} look={{...LOOKS.pipInk,jacket:'#34566A',jacketShade:'#243B52',accent:title[1]}}/>:
+         <g transform={'translate(440 650) scale(1.15)'}><Hero pose={{...pose,x:0,y:0,scale:1.2,expr:'shock'}} look={{...LOOKS.pipInk,jacket:'#34566A'}} rimId="rimBlue"/></g>}
+     </g>
+     <rect x="77" y="76" width="270" height="67" rx="34" fill="#11182B" opacity=".85" stroke={title[1]} strokeWidth="4"/>
+     <text x="210" y="123" fontSize="36" textAnchor="middle" fill={title[1]} fontWeight="bold" letterSpacing="3">WHAT IF?</text>
+     <text x="1830" y="119" textAnchor="end" fontSize="32" fontWeight="bold" fill="#E6E2E8" opacity=".8">{title[0]}</text>
+     <rect x="0" y="0" width="1920" height="1080" fill="#000" opacity={1-fade} pointerEvents="none"/>
+   </svg>
+ </AbsoluteFill>;
+}
+// Word-by-word progressive captions: only a short fragment is visible, each
+// current spoken word highlighted. The initial full passage is never shown.
+function Karaoke({f}:{f:number}){
+ if(!cues.length)return null;
+ let index=-1;
+ for(let i=0;i<cues.length;i++){
+   if(cues[i].start<=f)index=i;
+   else break;
+ }
+ if(index<0)return null;
+ const spoken=cues[index];
+ if(f>spoken.end+12)return null;
+ const first=Math.floor(index/4)*4;
+ const visible=cues.slice(first,index+1);
+ const color='#FFE19C';
+ const chars=visible.map(w=>w.text).join(' ').length;
+ const fs=chars>40?43:chars>28?51:63;
+ return <AbsoluteFill style={{justifyContent:'flex-end'}}>
+   <svg viewBox="0 0 1920 1080" width="100%" height="100%" style={{position:'absolute',inset:0}}>
+     <rect x="370" y="898" width="1180" height="118" rx="32" fill="#090F1A" opacity=".83"/>
+     <text x="960" y="979" textAnchor="middle" fontFamily="Arial,sans-serif" fontWeight="900" fontSize={fs} stroke="#090D17" strokeWidth="5" paintOrder="stroke" letterSpacing=".8">
+       {visible.map((w,i)=><tspan key={first+i} fill={first+i===index?color:'#F5F6FA'}>{w.text+(i<visible.length-1?' ':'')}</tspan>)}
+     </text>
+   </svg>
+ </AbsoluteFill>;
+}
+const Main=()=>{
+ const f=useCurrentFrame();
+ const scene=scenes.find(s=>f>=s.start&&f<s.end)||scenes[scenes.length-1];
+ return <AbsoluteFill><ActionShot s={scene} f={f}/><Karaoke f={f}/><Audio src={staticFile('auto/voice.mp3')}/></AbsoluteFill>;
+};
+const Board=()=>{
+ const f=useCurrentFrame();
+ const s=scenes[Math.min(f,scenes.length-1)];
+ return <ActionShot s={s} f={Math.floor((s.start+s.end)/2)}/>;
+};
 export const automatic={id:'Auto',total,shotCount:scenes.length,Main,Board};
