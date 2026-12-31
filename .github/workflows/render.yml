@@ -1,10 +1,6 @@
 name: Render video
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/what_if_sun_disappeared.txt'
   workflow_dispatch:
     inputs:
       script:
@@ -63,13 +59,9 @@ jobs:
         run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
 
       - name: Write script
-        if: github.event_name == 'workflow_dispatch'
-        run: printf '%s' "$SCRIPT" > script.txt
-      - name: Load documentary script from repository
-        if: github.event_name == 'push'
-        run: cp scripts/what_if_sun_disappeared.txt script.txt
         env:
           SCRIPT: ${{ inputs.script }}
+        run: printf '%s' "$SCRIPT" > script.txt
 
       - name: Render video
         run: python main.py -s script.txt --voice "$VOICE" --style "$STYLE" --format "$FORMAT" --lang "$LANG" -o out
