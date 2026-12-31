@@ -57,8 +57,8 @@ jobs:
           PY
       - name: Publish direct MP4 (no ZIP)
         env:
-          GH_TOKEN: \${{ github.token }}
-          GH_REPO: \${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release upload sun-disappears-10min "$VIDEO" --clobber
           echo "Published improved MP4:"
