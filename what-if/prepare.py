@@ -125,7 +125,7 @@ def shots_from_words(words, total_frames):
         j=i+1
         # A shot every approximately 3 seconds or 7-10 spoken words,
         # and preferably at a natural punctuation break.
-        while j<n and j-i<10 and words[j-1]["start"]-words[i]["start"]<3.1:
+        while j<n and j-i<10 and words[j-1]["start"]-words[i]["start"]<3.1*FPS:
             if j-i>=5 and re.search(r"[.!?;:]$",words[j-1]["text"]):
                 break
             j+=1
