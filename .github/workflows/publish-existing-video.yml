@@ -1,0 +1,42 @@
+name: Publish finished MP4 (direct download)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-existing-video.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Retrieve completed video from successful render
+        uses: actions/download-artifact@v4
+        with:
+          name: final-video
+          run-id: 52922782904
+          github-token: ${{ github.token }}
+          path: release-video
+      - name: Verify MP4 before publishing
+        shell: bash
+        run: |
+          test -s release-video/final.mp4
+          file release-video/final.mp4
+          du -h release-video/final.mp4
+      - name: Publish direct MP4 download in GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if gh release view sun-disappears-10min >/dev/null 2>&1; then
+            gh release upload sun-disappears-10min release-video/final.mp4 --clobber
+          else
+            gh release create sun-disappears-10min release-video/final.mp4 --title "What If the Sun Disappeared? (10-minute documentary)" --notes "Direct MP4 download. AI-generated documentary rendered from the user's script. Cinematic 16:9."
+          fi
+          gh release view sun-disappears-10min --json assets --jq '.assets[] | select(.name == "final.mp4") | .url'
