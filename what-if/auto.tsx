@@ -2,6 +2,7 @@ import React from 'react';
 import {AbsoluteFill,Audio,staticFile,useCurrentFrame} from 'remotion';
 import {Hero,LOOKS,basePose,KitDefs,type Expr} from '../engine';
 import episode from './auto.json';
+import {motionPose} from './motion';
 
 type Scene={index:number;text:string;theme:string;action?:string;start:number;end:number};
 const scenes=episode.scenes as Scene[];
@@ -223,40 +224,51 @@ function StoryObject({s,t,shot}:{s:Scene;t:number;shot:number}){
   </g>;
 }
 function ActionShot({s,f}:{s:Scene;f:number}){
- const t=Math.max(0,(f-s.start)/30),mode=s.action||s.theme;
- const running=mode==='running'||mode==='speed';
- const heroX=running?380+Math.min(1,t/3)*340:mode==='thinking'?600:475;
- const emote:Expr=mode==='thinking'?'smug':mode==='sleep'?'tired':mode==='city'||mode==='time'?'shock':mode==='coffee'?'worried':mode==='running'?'cool':'neutral';
- const pose={...basePose,x:heroX,y:835,scale:1.88,
-   expr:emote,blink:f%93===3?1:0,
-   tilt:running?9+Math.sin(t*9)*7:Math.sin(t*1.4)*4,
-   headTilt:mode==='thinking'?-9:Math.sin(t*1.2)*6,
-   armL:{a:running?-36+Math.sin(t*12)*60:-22+Math.sin(t*1.6)*22,b:-32},
-   armR:{a:running?36-Math.sin(t*12)*60:36+Math.cos(t*1.6)*32,b:-38},
-   legL:{a:running?Math.sin(t*12)*50:3,b:running?12:0},
-   legR:{a:running?-Math.sin(t*12)*50:-3,b:running?-12:0},
-   glint:mode==='thinking'?.6:0,glintColor:'#B5E8FF'};
+ const t=Math.max(0,(f-s.start)/30);
+ const mode=s.action||s.theme;
+ const foreground=['running','walking','jumping','falling','dodging','time','question','pointing','thinking','brain','memory','sleep','shivering','ice','coffee','reaching','touching','window','looking','shocked','city','dark','money','energy','air','plant','water','ocean'].includes(mode);
+ // For action verbs, select the backdrop by subject without suppressing the character animation.
+ const stageMode=['walking','jumping','falling','dodging','pointing','reaching','touching','looking','shocked','shivering','floating'].includes(mode)?s.theme:mode;
+ const sceneForArt={...s,action:stageMode};
+ const pose=motionPose(s,f);
  const title=styles[s.theme]||styles.question;
- const camera=1+.035*nudge(t/3);
- const offset=s.index%2?-19:19;
- const localProgress=nudge((f-s.start)/Math.max(1,s.end-s.start));
- const fade=nudge((f-s.start)/7)*nudge((s.end-f)/7);
+ const duration=Math.max(1,(s.end-s.start)/30);
+ const progress=Math.max(0,Math.min(1,t/duration));
+ const ease=(x:number)=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a);};
+ // Shot-dependent reframing and a small continuous dolly, never an identical camera across all scenes.
+ const dolly=1.01+.045*ease(progress);
+ const bias=(s.index%3-1)*28;
+ const panX=(mode==='running'? -65:mode==='window'?80:mode==='thinking'?-35:0)+bias;
+ const panY=mode==='jumping'?-55:mode==='sleep'?22:0;
+ const fade=Math.min(1,(f-s.start+1)/4);
+ const props=['space','earth','dark'].includes(stageMode);
  return <AbsoluteFill>
-   <svg width="100%" height="100%" viewBox="0 0 1920 1080">
-     <KitDefs/>
-     <g transform={'translate('+(960-960*camera+offset)+' '+(540-540*camera)+') scale('+camera+')'}>
-       <Atmosphere f={f} mode={mode}/>
-       <StoryObject s={s} t={t} shot={s.index}/>
-       {!['space','earth','dark'].includes(mode)?<Hero pose={pose} rimId={mode==='ice'?'rimBlue':'rimR'} look={{...LOOKS.pipInk,jacket:'#34566A',jacketShade:'#243B52',accent:title[1]}}/>:
-         <g transform={'translate(440 650) scale(1.15)'}><Hero pose={{...pose,x:0,y:0,scale:1.2,expr:'shock'}} look={{...LOOKS.pipInk,jacket:'#34566A'}} rimId="rimBlue"/></g>}
-     </g>
-     <rect x="77" y="76" width="270" height="67" rx="34" fill="#11182B" opacity=".85" stroke={title[1]} strokeWidth="4"/>
-     <text x="210" y="123" fontSize="36" textAnchor="middle" fill={title[1]} fontWeight="bold" letterSpacing="3">WHAT IF?</text>
-     <text x="1830" y="119" textAnchor="end" fontSize="32" fontWeight="bold" fill="#E6E2E8" opacity=".8">{title[0]}</text>
-     <rect x="0" y="0" width="1920" height="1080" fill="#000" opacity={1-fade} pointerEvents="none"/>
-   </svg>
+  <svg width="100%" height="100%" viewBox="0 0 1920 1080">
+   <KitDefs/>
+   <g transform={'translate('+(960-960*dolly+panX)+' '+(540-540*dolly+panY)+') scale('+dolly+')'}>
+    <Atmosphere f={f} mode={stageMode}/>
+    <StoryObject s={sceneForArt} t={t} shot={s.index}/>
+    {props?<g transform="translate(440 650) scale(1.15)"><Hero
+      pose={{...pose,x:0,y:0,scale:1.2}} look={{...LOOKS.pipInk,jacket:'#34566A'}}
+      rimId="rimBlue"/></g>:<Hero pose={pose}
+      rimId={stageMode==='ice'?'rimBlue':'rimR'}
+      look={{...LOOKS.pipInk,jacket:'#34566A',jacketShade:'#243B52',accent:title[1]}}/>}
+    {['running','walking','dodging'].includes(mode)?<g opacity=".65">
+      {[0,1,2,3].map((i)=><path key={i}
+       d={'M '+(pose.x-130-i*85)+' '+(944+i*27)+' l -'+(100+i*25)+' 0'}
+       stroke="#B8D9E8" strokeWidth={9-i} strokeLinecap="round"/>)}
+     </g>:null}
+    {mode==='jumping'?<g opacity=".58">{[0,1,2].map(i=><circle key={i}
+      cx={pose.x-40+i*40} cy={1040} r={15+i*4} fill="#B8B8D7"/>)}</g>:null}
+   </g>
+   <rect x="77" y="76" width="270" height="67" rx="34" fill="#11182B" opacity=".85" stroke={title[1]} strokeWidth="4"/>
+   <text x="210" y="123" fontSize="36" textAnchor="middle" fill={title[1]} fontWeight="bold" letterSpacing="3">WHAT IF?</text>
+   <text x="1830" y="119" textAnchor="end" fontSize="32" fontWeight="bold" fill="#E6E2E8" opacity=".8">{title[0]}</text>
+   <rect x="0" y="0" width="1920" height="1080" fill="#000" opacity={1-fade} pointerEvents="none"/>
+  </svg>
  </AbsoluteFill>;
 }
+
 // Word-by-word progressive captions: only a short fragment is visible, each
 // current spoken word highlighted. The initial full passage is never shown.
 function Karaoke({f}:{f:number}){
