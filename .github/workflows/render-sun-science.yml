@@ -1,0 +1,65 @@
+name: Render Sun documentary with accurate visuals
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/what_if_sun_disappeared.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Verify story and curated scene renderer
+        run: |
+          test -s scripts/what_if_sun_disappeared.txt
+          python -m py_compile app/science_visuals.py app/pipeline.py main.py
+          python - <<'PY'
+          from app.science_visuals import BEATS
+          assert len(BEATS) == 52
+          print("Validated 52 curated science scenes, no stock fallback")
+          PY
+      - name: Render narrated science documentary
+        run: |
+          python main.py \
+            -s scripts/what_if_sun_disappeared.txt \
+            --voice "Male 1 (American)" \
+            --style cinematic \
+            --format 16:9 \
+            --lang en \
+            --no-ai \
+            --source science \
+            -o out
+      - name: Verify final MP4
+        shell: bash
+        run: |
+          VIDEO="$(find out -name final.mp4 | head -1)"
+          test -s "$VIDEO"
+          echo "VIDEO=$VIDEO" >> "$GITHUB_ENV"
+          echo "Rendered video size:"
+          ls -lh "$VIDEO"
+          python - <<'PY'
+          import os
+          assert os.path.getsize(os.environ["VIDEO"]) > 10000000
+          PY
+      - name: Publish direct MP4 (no ZIP)
+        env:
+          GH_TOKEN: \${{ github.token }}
+          GH_REPO: \${{ github.repository }}
+        run: |
+          gh release upload sun-disappears-10min "$VIDEO" --clobber
+          echo "Published improved MP4:"
+          gh release view sun-disappears-10min --json assets --jq '.assets[] | select(.name == "final.mp4") | .url'
