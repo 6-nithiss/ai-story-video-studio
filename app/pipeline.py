@@ -1111,20 +1111,26 @@ def generate_video(
     # 4. Footage
     _checkpoint(stop_event, pause_event)
     _progress(progress_callback, "Stock search + download...", 2, 6)
-    rows = fetch_and_download(
-        project_dir,
-        scenes,
-        source=source,
-        api_key=api_key,
-        pexels_key=pexels_key,
-        enable_fallbacks=enable_fallbacks,
-        pace_sec=pace_sec,
-        christian=christian,
-        picker=picker,
-        stop_event=stop_event,
-        pause_event=pause_event,
-        progress_callback=progress_callback,
-    )
+    if source == "science":
+        # Storyboard-synchronized NASA imagery and explanatory diagrams.
+        # Never fall back to loosely related stock for this documentary.
+        from app.science_visuals import generate_science_visuals
+        rows = generate_science_visuals(project_dir, scenes, progress_callback)
+    else:
+        rows = fetch_and_download(
+            project_dir,
+            scenes,
+            source=source,
+            api_key=api_key,
+            pexels_key=pexels_key,
+            enable_fallbacks=enable_fallbacks,
+            pace_sec=pace_sec,
+            christian=christian,
+            picker=picker,
+            stop_event=stop_event,
+            pause_event=pause_event,
+            progress_callback=progress_callback,
+        )
     _checkpoint(stop_event, pause_event)
     ok = sum(1 for r in rows if r.get("status") == "downloaded")
     if ok == 0:
