@@ -1,0 +1,103 @@
+name: What If - paste script, get MP4
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: 'Paste your complete English narration (only required input)'
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/what-if-stickman.yml'
+      - 'what-if/**'
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout automation
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Clone open-source animation engine
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/kelano86/what-if-animation.git /tmp/what-if-engine
+          cd /tmp/what-if-engine
+          git fetch --depth 1 origin 8092fb5e825e55456d1d47fec0ebf595cb93cc0d
+          git checkout 8092fb5e825e55456d1d47fec0ebf595cb93cc0d
+      - name: Install free renderer and voice dependencies
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check 'edge-tts>=7.2,<9'
+          cd /tmp/what-if-engine/studio
+          npm ci --no-audit --no-fund
+          npx remotion browser ensure
+          ffmpeg -version | head -1
+      - name: Save user narration
+        shell: bash
+        env:
+          USER_SCRIPT: ${{ inputs.script }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            printf '%s' "$USER_SCRIPT" > /tmp/narration.txt
+          else
+            cp what-if/sample.txt /tmp/narration.txt
+          fi
+          test -s /tmp/narration.txt
+      - name: Create narrated illustrated scenes
+        shell: bash
+        run: |
+          cp what-if/auto.tsx /tmp/what-if-engine/studio/src/episodes/auto.tsx
+          cp what-if/index.ts /tmp/what-if-engine/studio/src/episodes/index.ts
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            python what-if/prepare.py --script /tmp/narration.txt --studio /tmp/what-if-engine/studio --preview
+          else
+            python what-if/prepare.py --script /tmp/narration.txt --studio /tmp/what-if-engine/studio
+          fi
+          cd /tmp/what-if-engine/studio
+          npx tsc --noEmit
+      - name: Render animated MP4
+        shell: bash
+        run: |
+          cd /tmp/what-if-engine/studio
+          mkdir -p /tmp/what-if-result
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            npx remotion render src/index.ts Auto /tmp/what-if-result/final.mp4 --codec h264 --crf 23 --scale 0.5 --concurrency 2
+          else
+            npx remotion render src/index.ts Auto /tmp/what-if-result/final.mp4 --codec h264 --crf 20 --scale 1 --concurrency 2
+          fi
+      - name: Validate audio and video streams
+        shell: bash
+        run: |
+          test -s /tmp/what-if-result/final.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of default=noprint_wrappers=1 /tmp/what-if-result/final.mp4
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1 /tmp/what-if-result/final.mp4 | grep -q 'codec_name=aac'
+      - name: Publish direct MP4 (no ZIP)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            TAG="what-if-preview-$GITHUB_RUN_ID"
+          else
+            TAG="what-if-$GITHUB_RUN_ID"
+          fi
+          gh release create "$TAG" /tmp/what-if-result/final.mp4 --title "What If Animation $GITHUB_RUN_NUMBER" --notes "Code-drawn visuals and original narration. Direct MP4 download."
+          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/final.mp4"
+          echo "### Download the finished MP4 directly" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL"
