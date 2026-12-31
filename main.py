@@ -40,7 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-captions", action="store_true")
     p.add_argument("--no-music", action="store_true")
     p.add_argument("--voiceover", default=None, help="Use your own audio instead of TTS")
-    p.add_argument("--source", choices=["auto", "mixkit", "pixabay", "coverr", "pexels"],
+    p.add_argument("--source", choices=["auto", "mixkit", "pixabay", "coverr", "pexels", "science"],
                    default="auto")
     p.add_argument("--lang", default="auto",
                    choices=list(language.LANG_LABELS),
