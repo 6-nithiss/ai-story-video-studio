@@ -19,3 +19,29 @@ jobs:
         run: python -m compileall -q app ui.py main.py
       - name: Import smoke test
         run: python -c "import app.keychain, app.captions, app.language; print('imports ok')"
+      - name: Verify What If motion shot planning
+        run: python -m unittest discover -s what-if -p 'test_*.py' -v
+
+  what-if-animation-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Checkout pinned animation engine
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/kelano86/what-if-animation.git /tmp/what-if-engine
+          git -C /tmp/what-if-engine fetch --depth 1 origin 8092fb5e825e55456d1d47fec0ebf595cb93cc0d
+          git -C /tmp/what-if-engine checkout 8092fb5e825e55456d1d47fec0ebf595cb93cc0d
+      - name: Typecheck new scene motion and renderer
+        shell: bash
+        run: |
+          cd /tmp/what-if-engine/studio
+          npm ci --no-audit --no-fund
+          cp "$GITHUB_WORKSPACE/what-if/auto.tsx" src/episodes/auto.tsx
+          cp "$GITHUB_WORKSPACE/what-if/motion.ts" src/episodes/motion.ts
+          cp "$GITHUB_WORKSPACE/what-if/index.ts" src/episodes/index.ts
+          printf '%s\n' '{"total":90,"scenes":[{"index":0,"text":"Preview.","theme":"question","action":"question","start":0,"end":90}],"words":[{"text":"Preview","start":0,"end":45}]}' > src/episodes/auto.json
+          npx tsc --noEmit

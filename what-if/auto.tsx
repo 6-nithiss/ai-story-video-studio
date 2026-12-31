@@ -2,6 +2,7 @@ import React from 'react';
 import {AbsoluteFill,Audio,staticFile,useCurrentFrame} from 'remotion';
 import {Hero,LOOKS,basePose,KitDefs,type Expr} from '../engine';
 import episode from './auto.json';
+import {motionPose} from './motion';
 
 type Scene={index:number;text:string;theme:string;action?:string;start:number;end:number};
 const scenes=episode.scenes as Scene[];
@@ -216,6 +217,17 @@ function StoryObject({s,t,shot}:{s:Scene;t:number;shot:number}){
    <rect width="195" height="113" rx="9" fill="#5A9A7D" stroke="#C3EACB" strokeWidth="8"/>
    <text x="93" y="82" textAnchor="middle" fill="#EAFBD6" fontSize="78">$</text>
   </g>)}</g>;
+ if(mode==='plant')return <g>
+   <path d="M 1200 860 L 1210 560" stroke="#94D68D" strokeWidth="24" fill="none"/>
+   <path d="M 1210 645 Q 1070 555 1030 610 Q 1050 730 1210 645 M 1210 575 Q 1390 440 1470 520 Q 1400 630 1210 575" fill="#4CB780" stroke="#B5EBC4" strokeWidth="10"/>
+   <circle cx="1220" cy="555" r="36" fill="#F5D98D"/>
+   <path d="M 1070 880 Q 1350 830 1620 885" stroke="#A97F68" strokeWidth="28" fill="none"/>
+  </g>;
+ if(mode==='air')return <g>
+   {[0,1,2].map(i=><path key={i} d={'M '+(1030+i*50)+' '+(360+i*160)+' Q 1400 '+(290+i*180)+' 1790 '+(390+i*135)}
+     fill="none" stroke="#ABF1E0" strokeWidth={18-i*4} opacity={.7-i*.17} strokeLinecap="round"/>)}
+   <circle cx="1375" cy="505" r="185" fill="none" stroke="#B3E2F1" strokeWidth="14" opacity=".4"/>
+  </g>;
  if(mode==='energy')return <g><path d="M 1400 200 L 1180 540 L 1370 555 L 1200 880 L 1700 430 L 1460 420 L 1620 210Z" fill="#FBD46F" stroke="#FFF2BB" strokeWidth="14" transform={'scale('+pulse+')'}/></g>;
  return <g>
    <circle cx="1390" cy="490" r={225*pulse} fill="#314763" stroke="#B7DCF0" strokeWidth="8"/>
@@ -223,40 +235,53 @@ function StoryObject({s,t,shot}:{s:Scene;t:number;shot:number}){
   </g>;
 }
 function ActionShot({s,f}:{s:Scene;f:number}){
- const t=Math.max(0,(f-s.start)/30),mode=s.action||s.theme;
- const running=mode==='running'||mode==='speed';
- const heroX=running?380+Math.min(1,t/3)*340:mode==='thinking'?600:475;
- const emote:Expr=mode==='thinking'?'smug':mode==='sleep'?'tired':mode==='city'||mode==='time'?'shock':mode==='coffee'?'worried':mode==='running'?'cool':'neutral';
- const pose={...basePose,x:heroX,y:835,scale:1.88,
-   expr:emote,blink:f%93===3?1:0,
-   tilt:running?9+Math.sin(t*9)*7:Math.sin(t*1.4)*4,
-   headTilt:mode==='thinking'?-9:Math.sin(t*1.2)*6,
-   armL:{a:running?-36+Math.sin(t*12)*60:-22+Math.sin(t*1.6)*22,b:-32},
-   armR:{a:running?36-Math.sin(t*12)*60:36+Math.cos(t*1.6)*32,b:-38},
-   legL:{a:running?Math.sin(t*12)*50:3,b:running?12:0},
-   legR:{a:running?-Math.sin(t*12)*50:-3,b:running?-12:0},
-   glint:mode==='thinking'?.6:0,glintColor:'#B5E8FF'};
+ const t=Math.max(0,(f-s.start)/30);
+ const mode=s.action||s.theme;
+ const foreground=['running','walking','jumping','falling','dodging','time','question','pointing','thinking','brain','memory','sleep','shivering','ice','coffee','reaching','touching','window','looking','shocked','city','dark','money','energy','air','plant','water','ocean'].includes(mode);
+ // For action verbs, select the backdrop by subject without suppressing the character animation.
+ const isVerb=['walking','jumping','falling','dodging','pointing','reaching','touching','looking','shocked','shivering','floating'].includes(mode);
+ const subject=/window|glass/i.test(s.text)?'window':/bed|asleep/i.test(s.text)?'sleep':/river|ocean|water/i.test(s.text)?'water':/street|bicycle|car|building/i.test(s.text)?'city':/earth|planet|orbit/i.test(s.text)?'earth':s.theme;
+ const stageMode=isVerb?subject:mode;
+ const sceneForArt={...s,action:stageMode};
+ const pose=motionPose(s,f);
  const title=styles[s.theme]||styles.question;
- const camera=1+.035*nudge(t/3);
- const offset=s.index%2?-19:19;
- const localProgress=nudge((f-s.start)/Math.max(1,s.end-s.start));
- const fade=nudge((f-s.start)/7)*nudge((s.end-f)/7);
+ const duration=Math.max(1,(s.end-s.start)/30);
+ const progress=Math.max(0,Math.min(1,t/duration));
+ const ease=(x:number)=>{const a=Math.max(0,Math.min(1,x));return a*a*(3-2*a);};
+ // Shot-dependent reframing and a small continuous dolly, never an identical camera across all scenes.
+ const dolly=1.01+.045*ease(progress);
+ const bias=(s.index%3-1)*28;
+ const panX=(mode==='running'? -65:mode==='window'?80:mode==='thinking'?-35:0)+bias;
+ const panY=mode==='jumping'?-55:mode==='sleep'?22:0;
+ const fade=Math.min(1,(f-s.start+1)/4);
+ const props=['space','earth','dark'].includes(stageMode);
  return <AbsoluteFill>
-   <svg width="100%" height="100%" viewBox="0 0 1920 1080">
-     <KitDefs/>
-     <g transform={'translate('+(960-960*camera+offset)+' '+(540-540*camera)+') scale('+camera+')'}>
-       <Atmosphere f={f} mode={mode}/>
-       <StoryObject s={s} t={t} shot={s.index}/>
-       {!['space','earth','dark'].includes(mode)?<Hero pose={pose} rimId={mode==='ice'?'rimBlue':'rimR'} look={{...LOOKS.pipInk,jacket:'#34566A',jacketShade:'#243B52',accent:title[1]}}/>:
-         <g transform={'translate(440 650) scale(1.15)'}><Hero pose={{...pose,x:0,y:0,scale:1.2,expr:'shock'}} look={{...LOOKS.pipInk,jacket:'#34566A'}} rimId="rimBlue"/></g>}
-     </g>
-     <rect x="77" y="76" width="270" height="67" rx="34" fill="#11182B" opacity=".85" stroke={title[1]} strokeWidth="4"/>
-     <text x="210" y="123" fontSize="36" textAnchor="middle" fill={title[1]} fontWeight="bold" letterSpacing="3">WHAT IF?</text>
-     <text x="1830" y="119" textAnchor="end" fontSize="32" fontWeight="bold" fill="#E6E2E8" opacity=".8">{title[0]}</text>
-     <rect x="0" y="0" width="1920" height="1080" fill="#000" opacity={1-fade} pointerEvents="none"/>
-   </svg>
+  <svg width="100%" height="100%" viewBox="0 0 1920 1080">
+   <KitDefs/>
+   <g transform={'translate('+(960-960*dolly+panX)+' '+(540-540*dolly+panY)+') scale('+dolly+')'}>
+    <Atmosphere f={f} mode={stageMode}/>
+    <StoryObject s={sceneForArt} t={t} shot={s.index}/>
+    {props?<g transform="translate(440 650) scale(1.15)"><Hero
+      pose={{...pose,x:0,y:0,scale:1.2}} look={{...LOOKS.pipInk,jacket:'#34566A'}}
+      rimId="rimBlue"/></g>:<Hero pose={pose}
+      rimId={stageMode==='ice'?'rimBlue':'rimR'}
+      look={{...LOOKS.pipInk,jacket:'#34566A',jacketShade:'#243B52',accent:title[1]}}/>}
+    {['running','walking','dodging'].includes(mode)?<g opacity=".65">
+      {[0,1,2,3].map((i)=><path key={i}
+       d={'M '+(pose.x-130-i*85)+' '+(944+i*27)+' l -'+(100+i*25)+' 0'}
+       stroke="#B8D9E8" strokeWidth={9-i} strokeLinecap="round"/>)}
+     </g>:null}
+    {mode==='jumping'?<g opacity=".58">{[0,1,2].map(i=><circle key={i}
+      cx={pose.x-40+i*40} cy={1040} r={15+i*4} fill="#B8B8D7"/>)}</g>:null}
+   </g>
+   <rect x="77" y="76" width="270" height="67" rx="34" fill="#11182B" opacity=".85" stroke={title[1]} strokeWidth="4"/>
+   <text x="210" y="123" fontSize="36" textAnchor="middle" fill={title[1]} fontWeight="bold" letterSpacing="3">WHAT IF?</text>
+   <text x="1830" y="119" textAnchor="end" fontSize="32" fontWeight="bold" fill="#E6E2E8" opacity=".8">{title[0]}</text>
+   <rect x="0" y="0" width="1920" height="1080" fill="#000" opacity={1-fade} pointerEvents="none"/>
+  </svg>
  </AbsoluteFill>;
 }
+
 // Word-by-word progressive captions: only a short fragment is visible, each
 // current spoken word highlighted. The initial full passage is never shown.
 function Karaoke({f}:{f:number}){
@@ -274,12 +299,19 @@ function Karaoke({f}:{f:number}){
  const color='#FFE19C';
  const chars=visible.map(w=>w.text).join(' ').length;
  const fs=chars>40?43:chars>28?51:63;
+ const age=Math.max(0,f-spoken.start);
+ const wordPop=1+.16*Math.max(0,1-age/6);
+ const wordProgress=Math.max(0,Math.min(1,(f-spoken.start)/Math.max(1,spoken.end-spoken.start)));
  return <AbsoluteFill style={{justifyContent:'flex-end'}}>
    <svg viewBox="0 0 1920 1080" width="100%" height="100%" style={{position:'absolute',inset:0}}>
      <rect x="370" y="898" width="1180" height="118" rx="32" fill="#090F1A" opacity=".83"/>
      <text x="960" y="979" textAnchor="middle" fontFamily="Arial,sans-serif" fontWeight="900" fontSize={fs} stroke="#090D17" strokeWidth="5" paintOrder="stroke" letterSpacing=".8">
-       {visible.map((w,i)=><tspan key={first+i} fill={first+i===index?color:'#F5F6FA'}>{w.text+(i<visible.length-1?' ':'')}</tspan>)}
+       {visible.map((w,i)=><tspan key={first+i}
+         fill={first+i===index?color:'#E6E9F0'}
+         fontSize={first+i===index?Math.round(fs*wordPop):fs}
+         opacity={first+i===index?1:.78}>{w.text+(i<visible.length-1?' ':'')}</tspan>)}
      </text>
+     <rect x="390" y="1018" width={1120*wordProgress} height="6" rx="3" fill="#FFE19C" opacity=".8"/>
    </svg>
  </AbsoluteFill>;
 }

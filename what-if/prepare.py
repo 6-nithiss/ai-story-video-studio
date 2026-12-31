@@ -133,25 +133,34 @@ def shots_from_words(words, total_frames):
         text=" ".join(w["text"] for w in group)
         current=label(text,previous)
         previous=current
+        # Strong physical verbs outrank topic words, so a character responds to
+        # what happens in the sentence rather than waving at a generic icon.
         actions=[
-          ("coffee",r"coffee|mug|cup|drink"),
-          ("window",r"window|glass|look through"),
-          ("city",r"city|street|traffic|crowd|people|cars|building"),
-          ("time",r"clock|time stop|stopped time|time froze|freeze time|seconds?"),
-          ("running",r"run|race|sprint|chase|faster|reaction|dodg"),
-          ("thinking",r"brain|intelligen|iq|thinking|solve|remember|memor"),
-          ("sleep",r"sleep|awake|wake|woke|dream"),
-          ("dark",r"dark|vanish|disappear|night|sunlight"),
-          ("earth",r"earth|planet|orbit|moon|gravity"),
+          ("dodging",r"\bdodg|\bevad|\bduck\b|swerve"),
+          ("jumping",r"\bjump|\bleap|\bhop\b"),
+          ("falling",r"\bfall|\bfell\b|tumble|plummet"),
+          ("running",r"\brun\b|\brace\b|sprint|chase|rush|faster|reaction"),
+          ("walking",r"\bwalk|\bstep\b|approach|move toward"),
+          ("time",r"\bclock\b|time (?:stop|freez|froze)|stopped time|seconds?\b|rewind"),
+          ("window",r"\bwindow\b|look through|outside"),
+          ("coffee",r"\bcoffee\b|\bmug\b|\bcup\b|drink"),
+          ("thinking",r"\bthink|brain|intelligen|\biq\b|solve|remember|memor|figure out"),
+          ("sleep",r"\bsleep|awake|\bwake\b|\bwoke\b|dream"),
+          ("dark",r"dark|vanish|disappear|lights? (?:go|went) out"),
+          ("city",r"\bcity\b|street|traffic|crowd|people|cars|building"),
+          ("earth",r"\bearth\b|planet|orbit|moon|gravity|spaceship"),
+          ("shivering",r"shiver|trembl"),
           ("ice",r"cold|froz|freez|ice|snow"),
-          ("water",r"ocean|water|sea|wave"),
+          ("water",r"ocean|water|sea|wave|flood"),
           ("energy",r"power|electric|energy|lightning"),
           ("money",r"money|dollar|rich|bank"),
+          ("pointing",r"\bpoint\b|notice|watch|stare|see\b"),
+          ("shocked",r"\bsuddenly\b|shock|terror|panic"),
           ("question",r"what if|how would|could you|why would|what would"),
         ]
-        matches=[(m.start(),mode) for mode,pat in actions
-                 for m in [re.search(pat,text,re.IGNORECASE)] if m]
-        action=min(matches)[1] if matches else current
+        # Priority is intentional: a dominant physical action, then the subject.
+        matches=[mode for mode,pat in actions if re.search(pat,text,re.IGNORECASE)]
+        action=matches[0] if matches else current
         a=max(0,group[0]["start"])
         b=min(total_frames,max(a+1,group[-1]["end"]))
         if shots and a<shots[-1]["end"]:
