@@ -12,11 +12,20 @@ SCENE_MARKERS = re.compile(
 
 
 def load_script(path_or_text: str) -> str:
-    """Load script from a file path, or treat input as raw text."""
-    p = Path(path_or_text)
-    if p.exists() and p.is_file():
-        return p.read_text(encoding="utf-8").strip()
-    return path_or_text.strip()
+    """Load a script file, or return long narration directly as plain text."""
+    value = str(path_or_text).strip()
+    if not value:
+        return ""
+    # Narration is often longer than the operating system's filename limit.
+    # Never call Path.is_file() on long or multiline script content.
+    if len(value) < 240 and "\n" not in value and "\r" not in value:
+        try:
+            p = Path(value)
+            if p.is_file():
+                return p.read_text(encoding="utf-8").strip()
+        except (OSError, ValueError):
+            pass
+    return value
 
 
 def _split_by_paragraphs(text: str) -> list[str]:
