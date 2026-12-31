@@ -19,3 +19,5 @@ jobs:
         run: python -m compileall -q app ui.py main.py
       - name: Import smoke test
         run: python -c "import app.keychain, app.captions, app.language; print('imports ok')"
+      - name: Verify What If motion shot planning
+        run: python -m unittest discover -s what-if -p 'test_*.py' -v
