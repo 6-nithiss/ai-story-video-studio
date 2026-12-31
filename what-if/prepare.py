@@ -55,29 +55,136 @@ def duration(file):
       capture_output=True,text=True,check=True)
     return float(p.stdout.strip())
 
-async def tts(text,path):
+# Edge TTS supports native word timings when boundary="WordBoundary".
+# If the service only returns sentence boundaries, we estimate timings within
+# the *actual measured audio chunk* instead of showing paragraphs prematurely.
+def normalize_word(w):
+    return re.sub(r"[^a-z0-9]+", "", w.lower())
+
+async def tts(text, path):
     import edge_tts
     for attempt in range(3):
+        boundaries=[]
         try:
-            await edge_tts.Communicate(text,"en-US-AndrewNeural",rate="-3%").save(str(path))
-            if path.stat().st_size<400:raise RuntimeError("empty voice")
-            return
+            communicate=edge_tts.Communicate(
+                text, "en-US-AndrewNeural", rate="-3%", boundary="WordBoundary")
+            with path.open("wb") as audio:
+                async for chunk in communicate.stream():
+                    if chunk["type"]=="audio":
+                        audio.write(chunk["data"])
+                    elif chunk["type"]=="WordBoundary":
+                        boundaries.append({
+                            "text":chunk.get("text", ""),
+                            "start":float(chunk["offset"])/10_000_000,
+                            "end":float(chunk["offset"]+chunk["duration"])/10_000_000,
+                        })
+            if path.stat().st_size<400:
+                raise RuntimeError("empty voice")
+            return boundaries
         except Exception:
-            if attempt==2:raise
+            path.unlink(missing_ok=True)
+            if attempt==2:
+                raise
             await asyncio.sleep(2+attempt*2)
 
+def fallback_words(text, duration_seconds):
+    tokens=re.findall(r"\S+", text)
+    if not tokens:
+        return []
+    # Slightly longer for multisyllabic words, and reserve room for punctuation.
+    weights=[max(2.0, len(normalize_word(t))**0.65)+(1.6 if t.endswith((".", "?", "!")) else 0) for t in tokens]
+    total=sum(weights)
+    pos=0.0
+    result=[]
+    for token,weight in zip(tokens,weights):
+        nxt=pos+duration_seconds*weight/total
+        result.append({"text":token,"start":pos,"end":nxt})
+        pos=nxt
+    return result
+
+def timed_words(text, metadata, duration_seconds):
+    # Metadata text may not have exactly the same punctuation as the input.
+    # Use real boundaries when nearly all the words were returned.
+    genuine=[w for w in metadata if w.get("text") and w["start"] < duration_seconds+0.25]
+    count=len(re.findall(r"\S+", text))
+    if len(genuine)>=max(2, int(count*0.78)):
+        filtered=[]
+        for w in genuine:
+            a=max(0.0,min(duration_seconds,w["start"]))
+            b=max(a+0.025,min(duration_seconds,w["end"]))
+            filtered.append({"text":w["text"],"start":a,"end":b})
+        return filtered,True
+    return fallback_words(text,duration_seconds),False
+
+def shots_from_words(words, total_frames):
+    shots=[]
+    i=0
+    previous="question"
+    n=len(words)
+    while i<n:
+        j=i+1
+        # A shot every approximately 3 seconds or 7-10 spoken words,
+        # and preferably at a natural punctuation break.
+        while j<n and j-i<10 and words[j-1]["start"]-words[i]["start"]<3.1:
+            if j-i>=5 and re.search(r"[.!?;:]$",words[j-1]["text"]):
+                break
+            j+=1
+        group=words[i:j]
+        text=" ".join(w["text"] for w in group)
+        current=label(text,previous)
+        previous=current
+        actions=[
+          ("coffee",r"coffee|mug|cup|drink"),
+          ("window",r"window|glass|look through"),
+          ("city",r"city|street|traffic|crowd|people|cars|building"),
+          ("time",r"clock|time stop|stopped time|time froze|freeze time|seconds?"),
+          ("running",r"run|race|sprint|chase|faster|reaction|dodg"),
+          ("thinking",r"brain|intelligen|iq|thinking|solve|remember|memor"),
+          ("sleep",r"sleep|awake|wake|woke|dream"),
+          ("dark",r"dark|vanish|disappear|night|sunlight"),
+          ("earth",r"earth|planet|orbit|moon|gravity"),
+          ("ice",r"cold|froz|freez|ice|snow"),
+          ("water",r"ocean|water|sea|wave"),
+          ("energy",r"power|electric|energy|lightning"),
+          ("money",r"money|dollar|rich|bank"),
+          ("question",r"what if|how would|could you|why would|what would"),
+        ]
+        matches=[(m.start(),mode) for mode,pat in actions
+                 for m in [re.search(pat,text,re.IGNORECASE)] if m]
+        action=min(matches)[1] if matches else current
+        a=max(0,group[0]["start"])
+        b=min(total_frames,max(a+1,group[-1]["end"]))
+        if shots and a<shots[-1]["end"]:
+            a=shots[-1]["end"]
+        if b<=a:
+            b=a+1
+        shots.append({"index":len(shots),"text":text,
+                      "theme":current,"action":action,"start":a,"end":b})
+        i=j
+    if shots:
+        shots[0]["start"]=0
+        for k in range(len(shots)-1):
+            shots[k]["end"]=shots[k+1]["start"]
+        shots[-1]["end"]=total_frames
+    return shots
+
 async def main(args):
-    text=Path(args.script).read_text(encoding="utf-8")
+    text=Path(args.script).read_text(encoding="utf-8").strip()
     parts=segments(text)
-    if args.preview:parts=parts[:3]
-    if not parts:raise RuntimeError("Narration is empty")
+    if args.preview:
+        parts=parts[:3]
+    if not parts:
+        raise RuntimeError("Narration is empty")
     studio=Path(args.studio).resolve()
-    public=studio/"public"/"auto";public.mkdir(parents=True,exist_ok=True)
+    public=studio/"public"/"auto"
+    public.mkdir(parents=True,exist_ok=True)
     files=[]
+    metadata=[]
     for idx,part in enumerate(parts):
         mp3=public/("segment-%03d.mp3"%idx)
         print("Voice %d/%d"%(idx+1,len(parts)),flush=True)
-        await tts(part,mp3)
+        boundaries=await tts(part,mp3)
+        metadata.append(boundaries)
         files.append(mp3)
     (public/"join.txt").write_text("\n".join("file '"+f.name+"'" for f in files))
     subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat",
@@ -86,17 +193,28 @@ async def main(args):
     times=[duration(f) for f in files]
     total_seconds=duration(public/"voice.mp3")
     scale=total_seconds/sum(times)
-    scenes=[];current=label(text[:400],"question");frame=0
-    for idx,(part,sec) in enumerate(zip(parts,times)):
-        current=label(part,current)
-        end=frame+max(1,round(sec*scale*FPS))
-        scenes.append({"index":idx,"text":part,"theme":current,"start":frame,"end":end})
-        frame=end
+    all_words=[]
+    offset=0.0
+    native=0
+    for part,sec,boundaries in zip(parts,times,metadata):
+        part_words,is_native=timed_words(part,boundaries,sec)
+        native+=int(is_native)
+        for w in part_words:
+            a=max(0,round((offset+w["start"])*scale*FPS))
+            b=min(round(total_seconds*FPS),max(a+1,round((offset+w["end"])*scale*FPS)))
+            all_words.append({"text":w["text"],"start":a,"end":b})
+        offset+=sec
     total=max(1,round(total_seconds*FPS))
-    scenes[-1]["end"]+=total-frame
+    if not all_words:
+        raise RuntimeError("No captions produced")
+    shots=shots_from_words(all_words,total)
+    # Caption windows are built in the renderer from these timed words.
     (studio/"src"/"episodes"/"auto.json").write_text(
-      json.dumps({"total":total,"scenes":scenes},ensure_ascii=False),encoding="utf-8")
-    print("Prepared %d scenes / %.1f seconds"%(len(scenes),total_seconds),flush=True)
+      json.dumps({"total":total,"scenes":shots,"words":all_words,
+                  "timing":"native" if native==len(parts) else "mixed_or_estimated"},
+                 ensure_ascii=False),encoding="utf-8")
+    print("Prepared %d animated shots, %d caption words, %d/%d voice chunks with native word boundaries / %.1f seconds"
+          %(len(shots),len(all_words),native,len(parts),total_seconds),flush=True)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
