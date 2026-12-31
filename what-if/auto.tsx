@@ -299,12 +299,19 @@ function Karaoke({f}:{f:number}){
  const color='#FFE19C';
  const chars=visible.map(w=>w.text).join(' ').length;
  const fs=chars>40?43:chars>28?51:63;
+ const age=Math.max(0,f-spoken.start);
+ const wordPop=1+.16*Math.max(0,1-age/6);
+ const wordProgress=Math.max(0,Math.min(1,(f-spoken.start)/Math.max(1,spoken.end-spoken.start)));
  return <AbsoluteFill style={{justifyContent:'flex-end'}}>
    <svg viewBox="0 0 1920 1080" width="100%" height="100%" style={{position:'absolute',inset:0}}>
      <rect x="370" y="898" width="1180" height="118" rx="32" fill="#090F1A" opacity=".83"/>
      <text x="960" y="979" textAnchor="middle" fontFamily="Arial,sans-serif" fontWeight="900" fontSize={fs} stroke="#090D17" strokeWidth="5" paintOrder="stroke" letterSpacing=".8">
-       {visible.map((w,i)=><tspan key={first+i} fill={first+i===index?color:'#F5F6FA'}>{w.text+(i<visible.length-1?' ':'')}</tspan>)}
+       {visible.map((w,i)=><tspan key={first+i}
+         fill={first+i===index?color:'#E6E9F0'}
+         fontSize={first+i===index?Math.round(fs*wordPop):fs}
+         opacity={first+i===index?1:.78}>{w.text+(i<visible.length-1?' ':'')}</tspan>)}
      </text>
+     <rect x="390" y="1018" width={1120*wordProgress} height="6" rx="3" fill="#FFE19C" opacity=".8"/>
    </svg>
  </AbsoluteFill>;
 }
