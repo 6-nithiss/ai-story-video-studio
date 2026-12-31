@@ -31,6 +31,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify motion planning and caption timing
+        run: python -m unittest discover -s what-if -p 'test_*.py' -v
       - name: Clone open-source animation engine
         shell: bash
         run: |
@@ -63,6 +65,7 @@ jobs:
         shell: bash
         run: |
           cp what-if/auto.tsx /tmp/what-if-engine/studio/src/episodes/auto.tsx
+          cp what-if/motion.ts /tmp/what-if-engine/studio/src/episodes/motion.ts
           cp what-if/index.ts /tmp/what-if-engine/studio/src/episodes/index.ts
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             python what-if/prepare.py --script /tmp/narration.txt --studio /tmp/what-if-engine/studio --preview
