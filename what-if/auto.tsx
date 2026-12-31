@@ -217,6 +217,17 @@ function StoryObject({s,t,shot}:{s:Scene;t:number;shot:number}){
    <rect width="195" height="113" rx="9" fill="#5A9A7D" stroke="#C3EACB" strokeWidth="8"/>
    <text x="93" y="82" textAnchor="middle" fill="#EAFBD6" fontSize="78">$</text>
   </g>)}</g>;
+ if(mode==='plant')return <g>
+   <path d="M 1200 860 L 1210 560" stroke="#94D68D" strokeWidth="24" fill="none"/>
+   <path d="M 1210 645 Q 1070 555 1030 610 Q 1050 730 1210 645 M 1210 575 Q 1390 440 1470 520 Q 1400 630 1210 575" fill="#4CB780" stroke="#B5EBC4" strokeWidth="10"/>
+   <circle cx="1220" cy="555" r="36" fill="#F5D98D"/>
+   <path d="M 1070 880 Q 1350 830 1620 885" stroke="#A97F68" strokeWidth="28" fill="none"/>
+  </g>;
+ if(mode==='air')return <g>
+   {[0,1,2].map(i=><path key={i} d={'M '+(1030+i*50)+' '+(360+i*160)+' Q 1400 '+(290+i*180)+' 1790 '+(390+i*135)}
+     fill="none" stroke="#ABF1E0" strokeWidth={18-i*4} opacity={.7-i*.17} strokeLinecap="round"/>)}
+   <circle cx="1375" cy="505" r="185" fill="none" stroke="#B3E2F1" strokeWidth="14" opacity=".4"/>
+  </g>;
  if(mode==='energy')return <g><path d="M 1400 200 L 1180 540 L 1370 555 L 1200 880 L 1700 430 L 1460 420 L 1620 210Z" fill="#FBD46F" stroke="#FFF2BB" strokeWidth="14" transform={'scale('+pulse+')'}/></g>;
  return <g>
    <circle cx="1390" cy="490" r={225*pulse} fill="#314763" stroke="#B7DCF0" strokeWidth="8"/>
@@ -228,7 +239,9 @@ function ActionShot({s,f}:{s:Scene;f:number}){
  const mode=s.action||s.theme;
  const foreground=['running','walking','jumping','falling','dodging','time','question','pointing','thinking','brain','memory','sleep','shivering','ice','coffee','reaching','touching','window','looking','shocked','city','dark','money','energy','air','plant','water','ocean'].includes(mode);
  // For action verbs, select the backdrop by subject without suppressing the character animation.
- const stageMode=['walking','jumping','falling','dodging','pointing','reaching','touching','looking','shocked','shivering','floating'].includes(mode)?s.theme:mode;
+ const isVerb=['walking','jumping','falling','dodging','pointing','reaching','touching','looking','shocked','shivering','floating'].includes(mode);
+ const subject=/window|glass/i.test(s.text)?'window':/bed|asleep/i.test(s.text)?'sleep':/river|ocean|water/i.test(s.text)?'water':/street|bicycle|car|building/i.test(s.text)?'city':/earth|planet|orbit/i.test(s.text)?'earth':s.theme;
+ const stageMode=isVerb?subject:mode;
  const sceneForArt={...s,action:stageMode};
  const pose=motionPose(s,f);
  const title=styles[s.theme]||styles.question;
