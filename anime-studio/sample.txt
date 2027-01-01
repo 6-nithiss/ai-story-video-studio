@@ -1,0 +1,5 @@
+[walking] You enter a deserted street, and something impossible appears ahead.
+[pointing] A doorway stands alone, glowing in the darkness.
+[reaching] You approach it and slowly raise your hand.
+[shocked] The light suddenly explodes, forcing you backward.
+[looking] Would you risk stepping through?
