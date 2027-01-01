@@ -234,6 +234,21 @@ function StoryObject({s,t,shot}:{s:Scene;t:number;shot:number}){
    <text x="1390" y="590" textAnchor="middle" fontSize="250" fill="#FFE2B1" fontWeight="bold">?</text>
   </g>;
 }
+function Doorway({t,mode}:{t:number;mode:string}){
+ const flare=mode==='shocked'?Math.min(1,t*1.7):.25;
+ const pulse=1+.025*Math.sin(t*3);
+ return <g transform={'translate(1370 510) scale('+pulse+')'}>
+  <defs><linearGradient id="portalGlow" x1="0" y1="0" x2="1" y2="1">
+   <stop offset="0" stopColor="#F6E9B0"/><stop offset=".5" stopColor="#8ED9F9"/><stop offset="1" stopColor="#B2A3FF"/>
+  </linearGradient></defs>
+  <ellipse cy="410" rx="265" ry="35" fill="#70C8FF" opacity=".28"/>
+  <rect x="-180" y="-340" width="360" height="720" rx="26" fill="#070B24" stroke="url(#portalGlow)" strokeWidth="30"/>
+  <rect x="-150" y="-307" width="300" height="650" rx="12" fill="#25456A"/>
+  <path d="M -150 -230 Q 40 -340 150 -160 L 150 320 Q -30 240 -150 340 Z" fill="#79C8ED" opacity={.25+flare*.45}/>
+  {Array.from({length:10},(_,i)=><path key={i} d={'M '+(-110+i*24)+' -290 Q '+(-180+i*34)+' 20 '+(-120+i*31)+' 315'} fill="none" stroke="#B5EFFF" strokeWidth={3+i%3} opacity={.18+.2*Math.sin(t*2+i)**2}/>)}
+  <rect x="-180" y="-340" width="360" height="720" rx="26" fill="none" stroke="#D8F5FF" strokeWidth={6+flare*16} opacity=".65"/>
+ </g>;
+}
 function ActionShot({s,f}:{s:Scene;f:number}){
  const t=Math.max(0,(f-s.start)/30);
  const mode=s.action||s.theme;
@@ -260,7 +275,7 @@ function ActionShot({s,f}:{s:Scene;f:number}){
    <KitDefs/>
    <g transform={'translate('+(960-960*dolly+panX)+' '+(540-540*dolly+panY)+') scale('+dolly+')'}>
     <Atmosphere f={f} mode={stageMode}/>
-    <StoryObject s={sceneForArt} t={t} shot={s.index}/>
+    {/door|portal|doorway|rift/i.test(s.text)?<Doorway t={t} mode={mode}/>:<StoryObject s={sceneForArt} t={t} shot={s.index}/>}
     {props?<g transform="translate(440 650) scale(1.15)"><Hero
       pose={{...pose,x:0,y:0,scale:1.2}} look={{...LOOKS.pipInk,jacket:'#34566A'}}
       rimId="rimBlue"/></g>:<Hero pose={pose}

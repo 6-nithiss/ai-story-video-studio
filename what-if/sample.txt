@@ -1,1 +1,5 @@
-What if every clock suddenly stopped? You jump out of bed and run to the window. Outside, an entire city is frozen. You reach for a coffee cup suspended in midair. Then you sprint onto the street and dodge a motionless bicycle. But why are you the only one who can move?
+[walking] You walk down an empty street, hearing nothing but your own footsteps.
+[pointing] Then you notice a glowing doorway standing in the middle of the road.
+[reaching] You move closer and slowly reach toward its bright surface.
+[shocked] The doorway suddenly flickers, and you stumble backward in disbelief.
+[looking] You turn to face the camera. Would you step through it?
