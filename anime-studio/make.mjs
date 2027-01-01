@@ -17,7 +17,7 @@ const weights=beats.map(x=>x.text.split(/\s+/).length);
 const sum=weights.reduce((a,b)=>a+b,0);let elapsed=0;
 const timings=beats.map((b,i)=>{const at=elapsed; elapsed+=D*weights[i]/sum;return {...b,at,until:elapsed}});
 const hero=cartoonCharacter({
- name:'Ari',build:'teen',skin:'#191C28',hair:'short',hairColor:'#141521',
+ name:'Ari',build:'teen',skin:'#191C28',hair:'afro',hairColor:'#141521',
  top:'hoodie',topColor:'#D85861',bottom:'pants',bottomColor:'#242B43',shoes:'sneakers',shoeColor:'#F1F3F6',
  eyeColor:'#FFFFFF'
 });
