@@ -8,6 +8,25 @@ import subprocess
 from pathlib import Path
 
 FPS=30
+# One [action] per line is a reusable scene directive, never spoken aloud.
+DIRECTED_ACTIONS={"walking","running","jumping","falling","dodging","pointing","thinking","sleep","shivering","coffee","window","city","earth","dark","ice","water","money","plant","air","energy","time","question","shocked","reaching","looking","floating"}
+def parse_directed_script(text):
+    lines=[line.strip() for line in text.splitlines() if line.strip()]
+    if not any(re.match(r"^\[[a-z]+\]\s+",line,re.I) for line in lines):
+        return [(part,None) for part in segments(text)]
+    result=[]
+    for line in lines:
+        match=re.match(r"^\[([a-z]+)\]\s+(.+)$",line,re.I)
+        if not match:
+            raise ValueError("In directed mode every nonempty line must start with [action].")
+        action=match.group(1).lower()
+        if action not in DIRECTED_ACTIONS:
+            raise ValueError("Unknown action [%s]. Allowed: %s"%(action,", ".join(sorted(DIRECTED_ACTIONS))))
+        narration=match.group(2).strip()
+        if len(narration.split())>35:
+            raise ValueError("Directed scenes must be 35 words or fewer; split this line.")
+        result.append((narration,action))
+    return result
 KEYWORDS=[
  ("sun",r"\bsun\b|sunlight|solar|sunrise"),
  ("planet",r"\bearth\b|planet|moon|mars"),
@@ -179,9 +198,10 @@ def shots_from_words(words, total_frames):
 
 async def main(args):
     text=Path(args.script).read_text(encoding="utf-8").strip()
-    parts=segments(text)
+    directed=parse_directed_script(text)
     if args.preview:
-        parts=parts[:3]
+        directed=directed[:3]
+    parts=[part for part,_ in directed]
     if not parts:
         raise RuntimeError("Narration is empty")
     studio=Path(args.studio).resolve()
@@ -203,9 +223,11 @@ async def main(args):
     total_seconds=duration(public/"voice.mp3")
     scale=total_seconds/sum(times)
     all_words=[]
+    directed_ranges=[]
     offset=0.0
     native=0
-    for part,sec,boundaries in zip(parts,times,metadata):
+    for (part,action),sec,boundaries in zip(directed,times,metadata):
+        start_frame=round(offset*scale*FPS)
         part_words,is_native=timed_words(part,boundaries,sec)
         native+=int(is_native)
         for w in part_words:
@@ -213,10 +235,27 @@ async def main(args):
             b=min(round(total_seconds*FPS),max(a+1,round((offset+w["end"])*scale*FPS)))
             all_words.append({"text":w["text"],"start":a,"end":b})
         offset+=sec
+        directed_ranges.append((start_frame,round(offset*scale*FPS),action))
     total=max(1,round(total_seconds*FPS))
     if not all_words:
         raise RuntimeError("No captions produced")
     shots=shots_from_words(all_words,total)
+    if any(action for _,_,action in directed_ranges):
+        rebuilt=[]
+        for begin,end,action in directed_ranges:
+            within=[w for w in all_words if begin<=w["start"]<end]
+            if not within:
+                continue
+            theme=label(" ".join(w["text"] for w in within),"question")
+            rebuilt.append({"index":len(rebuilt),"text":" ".join(w["text"] for w in within),
+                            "theme":theme,"action":action or theme,
+                            "start":begin,"end":min(total,max(begin+1,end))})
+        if rebuilt:
+            rebuilt[0]["start"]=0
+            for i in range(len(rebuilt)-1):
+                rebuilt[i]["end"]=rebuilt[i+1]["start"]
+            rebuilt[-1]["end"]=total
+            shots=rebuilt
     # Caption windows are built in the renderer from these timed words.
     (studio/"src"/"episodes"/"auto.json").write_text(
       json.dumps({"total":total,"scenes":shots,"words":all_words,
