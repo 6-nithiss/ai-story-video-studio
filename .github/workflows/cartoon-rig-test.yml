@@ -1,0 +1,54 @@
+name: Cartoon Rig - five second quality test
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cartoon-rig/**'
+      - '.github/workflows/cartoon-rig-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated rig engine
+        run: |
+          git clone --filter=blob:none --depth 1 https://github.com/riponcm/CharAI.git /tmp/charai
+          cd /tmp/charai
+          git fetch --depth 1 origin da192003129486717d59abc2bbb6d2f214c73da6
+          git checkout da192003129486717d59abc2bbb6d2f214c73da6
+          npm install --no-audit --no-fund
+          command -v chromium || (sudo apt-get update -qq && sudo apt-get install -y chromium-browser)
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+      - name: Validate cartoon rig and acting timeline
+        run: |
+          cp cartoon-rig/proof.char /tmp/charai/proof.char
+          cd /tmp/charai
+          node tools/cartoon.cjs check proof.char
+      - name: Frame-first contact sheet
+        run: |
+          cd /tmp/charai
+          mkdir -p /tmp/charai-proof
+          node tools/cartoon.cjs shot /tmp/charai-proof/motion-sheet.png proof.char 0.25 1.25 2.5 3.2 4.35
+          test -s /tmp/charai-proof/motion-sheet.png
+      - name: Render independent character animation MP4
+        run: |
+          cd /tmp/charai
+          node tools/cartoon.cjs render proof.char /tmp/charai-proof/final.mp4 --fps=24 --size=1080x1920 --captions=no
+          test -s /tmp/charai-proof/final.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of default=noprint_wrappers=1 /tmp/charai-proof/final.mp4
+      - name: Publish reference assets, never ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="cartoon-rig-$GITHUB_RUN_ID"
+          gh release create "$TAG" /tmp/charai-proof/final.mp4 /tmp/charai-proof/motion-sheet.png --title "2D Cartoon Rig Motion Proof" --notes "Five-second experimental rig. Not an approved finished episode. Open the contact sheet to judge motion poses."
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.state=="uploaded" and .size>0) | .browser_download_url' | tee /tmp/release-urls.txt
+          grep -q '/final.mp4$' /tmp/release-urls.txt
+          cat /tmp/release-urls.txt >> "$GITHUB_STEP_SUMMARY"
