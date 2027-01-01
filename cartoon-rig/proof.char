@@ -1,0 +1,9 @@
+film "The impossible light" 5s
+place courtyard evening
+actor Juno = cartoon juno at -240
+0 camera: all()
+0.15 Juno: walk(to=0, mood=calm)
+2.6 Juno: face(shocked)
+2.8 Juno: startle()
+3.7 Juno: reachup(face=surprised)
+4.5 Juno: lookfar(face=worried)
