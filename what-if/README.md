@@ -1,3 +1,21 @@
+## Make your next video yourself (Android, one paste)
+
+Open **GitHub → ai-story-video-studio → Actions → What If - paste script, get MP4 → Run workflow**. Paste narration in the **script** box, run, and open the **direct final.mp4 link** in the run summary. No Termux, ZIP, or paid model is required. GitHub Actions minutes and Edge TTS availability are not guaranteed.
+
+For precise scene direction, put **one [action] tag at the start of each nonempty line**. Tags are removed before voice generation and each line becomes one scene. Example:
+
+```text
+[walking] You walk into an empty street.
+[pointing] A glowing doorway appears ahead.
+[reaching] You slowly reach toward the doorway.
+[shocked] The doorway flashes and you jump backward.
+[looking] Would you go inside?
+```
+
+Supported tags: walking, running, jumping, falling, dodging, pointing, thinking, sleep, shivering, coffee, window, city, earth, dark, ice, water, money, plant, air, energy, time, question, shocked, reaching, looking, floating. Use **35 words or fewer per line**. If you omit tags entirely, the original automatic shot planning still works. In directed mode every line needs a tag.
+
+**Quality limitation:** This is still a deterministic SVG/Remotion rig, not OpenBone integration or reference-level character acting. A directed storyboard improves control and visual relevance; it does not guarantee natural animation. The automatic push preview uses only the first three lines; manual Actions renders the complete script.
+
 # What If — animated script-to-video
 
 **Android:** Open Actions → What If — paste script, get MP4 → Run workflow. Paste your complete original English narration into the single script field. After it succeeds, find the direct `final.mp4` GitHub Release URL in its run summary. No ZIP.
