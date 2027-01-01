@@ -92,12 +92,12 @@ jobs:
 
       - name: Attach narration and burn synchronized, word-highlighted captions
         run: |
-          SECONDS="$(python -c 'import json,os;print(json.load(open(os.environ["STUDIO"]+"/timings.json"))["seconds"])')"
+          VOICE_DURATION="$(python -c 'import json,os;print(json.load(open(os.environ["STUDIO"]+"/timings.json"))["seconds"])')"
           ffmpeg -y -loglevel error -f concat -safe 0 -i "$STUDIO/concat.txt" \
             -i "$STUDIO/voice.mp3" \
             -filter:v "subtitles=$STUDIO/captions.ass,tpad=stop_mode=clone:stop_duration=0.5" \
             -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 21 \
-            -pix_fmt yuv420p -c:a aac -b:a 160k -t "$SECONDS" \
+            -pix_fmt yuv420p -c:a aac -b:a 160k -t "$VOICE_DURATION" \
             -movflags +faststart "$STUDIO/final.mp4"
           python cartoon-studio/pipeline.py verify --output-dir "$STUDIO"
           ffmpeg -y -loglevel error -i "$STUDIO/final.mp4" \

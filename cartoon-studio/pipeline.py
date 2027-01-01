@@ -176,7 +176,7 @@ def scene_place(text, index):
 def char_script(index, duration, phrase):
     duration = max(.9, duration)
     loc = scene_place(phrase, index)
-    cam = ["at(-70, zoom=1.15)", "at(45, zoom=1.42)", "at(-15, zoom=1.16)"][index % 3]
+    cam = ["at(-70, zoom=.82)", "at(45, zoom=.78)", "at(-15, zoom=.86)"][index % 3]
     lines = [
         f'film "Shot {index + 1}" {duration:.2f}s',
         f"place {loc}",
@@ -207,7 +207,7 @@ def char_script(index, duration, phrase):
             f"{duration * .53:.2f} Niko: surprised(face=shocked)",
         ]
     if duration >= 3.4 and index % 2 == 0:
-        lines.append(f"{duration * .79:.2f} camera: at(20, zoom=1.62, cut=1)")
+        lines.append(f"{duration * .79:.2f} camera: close(Niko, cut=1)")
     return "\n".join(lines) + "\n"
 
 
