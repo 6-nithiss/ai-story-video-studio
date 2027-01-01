@@ -1,0 +1,118 @@
+name: Cinematic Cartoon - paste script to MP4
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Paste plain English narration (required). Scenes, voice and captions are automatic."
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - 'cartoon-studio/**'
+      - '.github/workflows/cartoon-script-studio.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      STUDIO: /tmp/cartoon-film
+      PEOPLE: ${{ github.workspace }}/cartoon-studio/people
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check storyboard, captions, and script limits
+        run: python cartoon-studio/pipeline.py selftest
+
+      - name: Save the narration (or use a sample for automatic testing)
+        env:
+          USER_SCRIPT: ${{ inputs.script }}
+        run: |
+          mkdir -p "$STUDIO"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            printf '%s' "$USER_SCRIPT" > "$STUDIO/script.txt"
+          else
+            cp cartoon-studio/sample.txt "$STUDIO/script.txt"
+          fi
+          test -s "$STUDIO/script.txt"
+
+      - name: Install free voices, original character rig, and video tools
+        run: |
+          python -m pip install --disable-pip-version-check 'edge-tts>=7.2,<9'
+          git clone --filter=blob:none --depth 1 https://github.com/riponcm/CharAI.git /tmp/charai
+          cd /tmp/charai
+          git fetch --depth 1 origin da192003129486717d59abc2bbb6d2f214c73da6
+          git checkout da192003129486717d59abc2bbb6d2f214c73da6
+          npm install --no-audit --no-fund
+          if ! command -v chromium && ! command -v google-chrome; then
+            sudo apt-get update -qq
+            sudo apt-get install -y chromium-browser
+          fi
+          if ! command -v ffmpeg; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Generate humanlike voice and word-level timings
+        run: |
+          python cartoon-studio/pipeline.py narrate --script-file "$STUDIO/script.txt" --output-dir "$STUDIO"
+          python cartoon-studio/pipeline.py plan --output-dir "$STUDIO"
+
+      - name: Check original cartoon characters and every shot
+        run: |
+          cd /tmp/charai
+          node tools/cartoon.cjs check "$PEOPLE/niko.js" "$PEOPLE/maya.js" --people="$PEOPLE"
+          for script in "$STUDIO"/scenes/*.char; do
+            node tools/cartoon.cjs check "$script" --people="$PEOPLE"
+          done
+
+      - name: Render dynamic cartoon scenes with changing locations and cameras
+        run: |
+          cd /tmp/charai
+          : > "$STUDIO/concat.txt"
+          for script in "$STUDIO"/scenes/*.char; do
+            base="$(basename "$script" .char)"
+            mp4="$STUDIO/${base}.mp4"
+            node tools/cartoon.cjs render "$script" "$mp4" --fps=24 --size=1080x1920 --captions=no --people="$PEOPLE"
+            test -s "$mp4"
+            printf "file '%s'\n" "$mp4" >> "$STUDIO/concat.txt"
+          done
+
+      - name: Attach narration and burn synchronized, word-highlighted captions
+        run: |
+          SECONDS="$(python -c 'import json,os;print(json.load(open(os.environ["STUDIO"]+"/timings.json"))["seconds"])')"
+          ffmpeg -y -loglevel error -f concat -safe 0 -i "$STUDIO/concat.txt" \
+            -i "$STUDIO/voice.mp3" \
+            -filter:v "subtitles=$STUDIO/captions.ass,tpad=stop_mode=clone:stop_duration=0.5" \
+            -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 21 \
+            -pix_fmt yuv420p -c:a aac -b:a 160k -t "$SECONDS" \
+            -movflags +faststart "$STUDIO/final.mp4"
+          python cartoon-studio/pipeline.py verify --output-dir "$STUDIO"
+          ffmpeg -y -loglevel error -i "$STUDIO/final.mp4" \
+            -vf "fps=1/2,scale=270:480,tile=4x2" -frames:v 1 "$STUDIO/contact-sheet.jpg"
+          test -s "$STUDIO/contact-sheet.jpg"
+
+      - name: Publish verified MP4 to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="cartoon-story-$GITHUB_RUN_ID"
+          gh release create "$TAG" "$STUDIO/final.mp4" "$STUDIO/contact-sheet.jpg" \
+            --title "Cinematic Cartoon - $GITHUB_RUN_NUMBER" \
+            --notes "Original character rigs; automatic neural narration, synchronized highlighted captions, scene changes. Engine: CharAI (Apache 2.0)."
+          URL="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name=="final.mp4" and .state=="uploaded" and .size>20000) | .browser_download_url')"
+          test -n "$URL"
+          printf '### Your video is ready\n%s\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL"
