@@ -29,7 +29,7 @@ const props=[{id:'gate',art:gate,x:1400,y:870,z:-15}, ...timings.map((b,i)=>({id
 const tracks=Object.fromEntries(timings.map((b,i)=>['props.cap'+i+'.opacity',[[0,0,'hold'],[Math.max(0,b.at),1,'hold'],[Math.max(b.at+.01,b.until),0,'hold']]]));
 const script=[
  {at:0,actor:'ari',action:'play',clip:'idle',loop:true,layer:-1},
- {at:0,actor:'ari',action:'pose',control:'emotion',value:'worried',duration:0},
+ {at:0,actor:'ari',action:'pose',control:'emotion',value:'nervous',duration:0},
  {at:0,action:'camera',x:960,y:540,zoom:1},
 ];
 for(const [i,b] of timings.entries()){
@@ -48,7 +48,7 @@ for(const [i,b] of timings.entries()){
    script.push({at:a,actor:'ari',action:'lookAt',target:[960,500]});
    script.push({at:a+.1,actor:'ari',action:'play',clip:'turn',duration:1});
  }else if(b.action==='thinking'){
-   script.push({at:a,actor:'ari',action:'pose',control:'emotion',value:'worried',duration:.4});
+   script.push({at:a,actor:'ari',action:'pose',control:'emotion',value:'nervous',duration:.4});
    script.push({at:a,actor:'ari',action:'play',clip:'think',duration:Math.max(.7,d*.7)});
  }else if(b.action==='jumping'||b.action==='falling'){
    script.push({at:a,actor:'ari',action:'play',clip:'jump',duration:1.2});
