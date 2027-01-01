@@ -44,7 +44,7 @@ async def narration(text, out):
     events = []
     track = out / "voice.mp3"
     with track.open("wb") as f:
-        async for chunk in edge_tts.Communicate(text, VOICE, rate="+3%").stream():
+        async for chunk in edge_tts.Communicate(text, VOICE, rate="+3%", boundary="WordBoundary").stream():
             if chunk["type"] == "audio":
                 f.write(chunk["data"])
             elif chunk["type"] == "WordBoundary":
@@ -55,6 +55,8 @@ async def narration(text, out):
                 })
     if track.stat().st_size < 1000:
         raise ValueError("Narration audio was not generated.")
+    if not events:
+        raise ValueError("No word-boundary timestamps from TTS; refusing to publish unsynchronized captions.")
     duration = media_seconds(track)
     (out / "timings.json").write_text(
         json.dumps({"script": text, "seconds": duration, "events": events}, indent=2),
