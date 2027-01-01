@@ -1,0 +1,64 @@
+name: Real 2D Animation - animeStudio MP4
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: 'Paste one [action] scene per line'
+        type: string
+        required: true
+  push:
+    branches: [main]
+    paths:
+      - 'anime-studio/**'
+      - '.github/workflows/animestudio-film.yml'
+permissions:
+  contents: write
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: anime-studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install separate skeletal animation engine
+        run: |
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @anime-studio/core @anime-studio/kit @anime-studio/cli
+          python -m pip install --disable-pip-version-check 'edge-tts>=7.2,<9'
+      - name: Prepare narration and scene
+        env:
+          USER_SCRIPT: ${{ inputs.script }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            printf "%s" "$USER_SCRIPT" > script.txt
+          else
+            cp sample.txt script.txt
+          fi
+          python voice.py
+          node make.mjs
+          npx @anime-studio/cli validate story.scene.json
+      - name: Render actual animeStudio animation
+        run: |
+          npx @anime-studio/cli video story.scene.json -o silent.mp4 --workers 2
+          ffmpeg -y -loglevel error -i silent.mp4 -i voice.mp3 -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 160k -shortest final.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of default=noprint_wrappers=1 final.mp4
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1 final.mp4 | grep -q codec_name=aac
+          test -s final.mp4
+      - name: Publish verified MP4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="anime-studio-$GITHUB_RUN_ID"
+          gh release create "$TAG" final.mp4 --title "Skeletal animation $GITHUB_RUN_NUMBER" --notes "animeStudio test; visual quality not certified."
+          URL=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name=="final.mp4" and .state=="uploaded" and .size>0) | .browser_download_url')
+          test -n "$URL"
+          printf "### Direct MP4\n%s\n" "$URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL"
