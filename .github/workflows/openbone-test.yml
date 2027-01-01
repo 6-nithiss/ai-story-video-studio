@@ -1,0 +1,41 @@
+name: OpenBone skeletal animation feasibility test
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/openbone-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install renderer and fetch official demo
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          npm install --no-save --no-audit --no-fund @openbone/cli
+          git clone --depth 1 https://github.com/UXCentury/open-bone.git /tmp/openbone
+      - name: Verify source rig and render a 15-second skeletal motion sample
+        run: |
+          npx openbone validate /tmp/openbone/examples/walker.obone
+          mkdir -p /tmp/openbone-output
+          npx openbone export /tmp/openbone/examples/walker.obone --format mp4 --animation walk --duration 15 --fps 30 --scale 1 --out /tmp/openbone-output
+          find /tmp/openbone-output -maxdepth 1 -name '*.mp4' -size +0c -print -quit | grep -q .
+          cp "$(find /tmp/openbone-output -maxdepth 1 -name '*.mp4' -print -quit)" /tmp/openbone-output/final.mp4
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1 /tmp/openbone-output/final.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1 /tmp/openbone-output/final.mp4 | grep -q h264
+      - name: Publish verified direct MP4
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="openbone-test-${GITHUB_RUN_ID}"
+          gh release create "$TAG" /tmp/openbone-output/final.mp4 --title "OpenBone skeletal motion feasibility test" --notes "Unmodified OpenBone Walker demo used solely to evaluate skeletal motion and CI rendering. Not a finished What If episode."
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name == "final.mp4" and .state == "uploaded" and .size > 0) | .browser_download_url' | grep -q '/final.mp4$'
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/final.mp4" >> "$GITHUB_STEP_SUMMARY"
