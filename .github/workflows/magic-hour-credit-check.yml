@@ -1,0 +1,36 @@
+name: Magic Hour API - read-only credit check
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'magic-hour/estimate-check-trigger.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  estimate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      MAGIC_HOUR_API_KEY: ${{ secrets.MAGIC_HOUR_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check API secret is set
+        run: |
+          if [ -z "$MAGIC_HOUR_API_KEY" ]; then
+            echo "::error::MAGIC_HOUR_API_KEY secret is missing; no cost estimate run"
+            exit 1
+          fi
+          echo "Secret found. No video will be generated."
+      - name: Read-only API credit estimate
+        run: |
+          python magic-hour/studio.py estimate --scenes 1 --seconds 3 \
+            --script "What if Earth stopped spinning? Winds raced across cities." \
+            --out magic-hour-estimate
+          cat magic-hour-estimate/costs.json
+          echo '### Magic Hour API balance and one 3-second video quote' >> "$GITHUB_STEP_SUMMARY"
+          echo '\`\`\`json' >> "$GITHUB_STEP_SUMMARY"
+          cat magic-hour-estimate/costs.json >> "$GITHUB_STEP_SUMMARY"
+          echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
