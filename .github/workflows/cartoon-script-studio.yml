@@ -7,6 +7,14 @@ on:
         description: "Paste plain English narration (required). Scenes, voice and captions are automatic."
         required: true
         type: string
+      aspect:
+        description: "Choose 16:9 landscape or 9:16 vertical video"
+        required: true
+        type: choice
+        options:
+          - '16:9'
+          - '9:16'
+        default: '16:9'
   push:
     branches: [main]
     paths:
@@ -24,6 +32,7 @@ jobs:
       STUDIO: /tmp/cartoon-film
       PEOPLE: ${{ github.workspace }}/cartoon-studio/people
       PYTHONUTF8: '1'
+      ASPECT: ${{ inputs.aspect || '16:9' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,7 +77,7 @@ jobs:
       - name: Generate humanlike voice and word-level timings
         run: |
           python cartoon-studio/pipeline.py narrate --script-file "$STUDIO/script.txt" --output-dir "$STUDIO"
-          python cartoon-studio/pipeline.py plan --output-dir "$STUDIO"
+          python cartoon-studio/pipeline.py plan --output-dir "$STUDIO" --aspect "$ASPECT"
 
       - name: Check original cartoon characters and every shot
         run: |
@@ -81,11 +90,16 @@ jobs:
       - name: Render dynamic cartoon scenes with changing locations and cameras
         run: |
           cd /tmp/charai
+          if [ "$ASPECT" = "16:9" ]; then
+            DIMENSIONS="1920x1080"
+          else
+            DIMENSIONS="1080x1920"
+          fi
           : > "$STUDIO/concat.txt"
           for script in "$STUDIO"/scenes/*.char; do
             base="$(basename "$script" .char)"
             mp4="$STUDIO/${base}.mp4"
-            node tools/cartoon.cjs render "$script" "$mp4" --fps=24 --size=1080x1920 --captions=no --people="$PEOPLE"
+            node tools/cartoon.cjs render "$script" "$mp4" --fps=24 --size="$DIMENSIONS" --captions=no --people="$PEOPLE"
             test -s "$mp4"
             printf "file '%s'\n" "$mp4" >> "$STUDIO/concat.txt"
           done
@@ -99,9 +113,14 @@ jobs:
             -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 21 \
             -pix_fmt yuv420p -c:a aac -b:a 160k -t "$VOICE_DURATION" \
             -movflags +faststart "$STUDIO/final.mp4"
-          python cartoon-studio/pipeline.py verify --output-dir "$STUDIO"
+          python cartoon-studio/pipeline.py verify --output-dir "$STUDIO" --aspect "$ASPECT"
+          if [ "$ASPECT" = "16:9" ]; then
+            PREVIEW="480:270"
+          else
+            PREVIEW="270:480"
+          fi
           ffmpeg -y -loglevel error -i "$STUDIO/final.mp4" \
-            -vf "fps=1/2,scale=270:480,tile=4x2" -frames:v 1 "$STUDIO/contact-sheet.jpg"
+            -vf "fps=1/2,scale=$PREVIEW,tile=4x2" -frames:v 1 "$STUDIO/contact-sheet.jpg"
           test -s "$STUDIO/contact-sheet.jpg"
 
       - name: Publish verified MP4 to GitHub Releases
@@ -110,7 +129,7 @@ jobs:
         run: |
           TAG="cartoon-story-$GITHUB_RUN_ID"
           gh release create "$TAG" "$STUDIO/final.mp4" "$STUDIO/contact-sheet.jpg" \
-            --title "Cinematic Cartoon - $GITHUB_RUN_NUMBER" \
+            --title "Cinematic Cartoon ($ASPECT) - $GITHUB_RUN_NUMBER" \
             --notes "Original character rigs; automatic neural narration, synchronized highlighted captions, scene changes. Engine: CharAI (Apache 2.0)."
           URL="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name=="final.mp4" and .state=="uploaded" and .size>20000) | .browser_download_url')"
           test -n "$URL"
