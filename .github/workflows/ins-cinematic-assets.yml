@@ -24,7 +24,7 @@ jobs:
           printf '%s  %s\n' 'fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d' /tmp/nature.zip | sha256sum -c
           curl -fLsS --retry 3 https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb -o ins-polished/assets/fox.glb
           test "$(stat -c%s ins-polished/assets/fox.glb)" -gt 50000
-          sha256sum ins-polished/assets/fox.glb
+          printf '%s  %s\n' 'd97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7' ins-polished/assets/fox.glb | sha256sum -c
           python - <<'PY'
           from zipfile import ZipFile
           from pathlib import Path
