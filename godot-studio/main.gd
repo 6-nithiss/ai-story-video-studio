@@ -160,8 +160,8 @@ func _make_vehicle(pos: Vector3, color: Color) -> Node3D:
     return v
 
 func _future_city() -> void:
-    camera.position = Vector3(12, 9, 17)
-    _look(Vector3(0, 3.6, -2.5))
+    camera.position = Vector3(0, 7, 16)
+    _look(Vector3(0, 2.7, -1.0))
     _box(self, Vector3(0, -0.25, 0), Vector3(29, 0.5, 50), Color(0.055, 0.065, 0.10))
     _box(self, Vector3(0, 0.04, 0), Vector3(4.0, 0.05, 50), Color(0.19, 0.21, 0.30))
     var rng := RandomNumberGenerator.new()
@@ -178,7 +178,7 @@ func _future_city() -> void:
                 _box(self, Vector3(x - side * 1.64, float(k)+0.65, z), Vector3(0.05, 0.34, 0.90), window_color)
     var colors := [Color(0.94, 0.29, 0.49), Color(0.27, 0.90, 0.89), Color(0.89, 0.83, 0.30), Color(0.64, 0.42, 0.93)]
     for j in range(int(scene_params.get("traffic_density", 4))):
-        cars.append(_make_vehicle(Vector3(-1.3 + 0.85 * j, 2.1 + 0.55 * j, -19 + j * 7), colors[j % colors.size()]))
+        cars.append(_make_vehicle(Vector3(-1.3 + 0.85 * j, 2.1 + 0.55 * j, 8.0 - j * 4.0), colors[j % colors.size()]))
 
 func _make_tree(pos: Vector3, height: float) -> Node3D:
     var tree := _group(pos)
@@ -221,7 +221,7 @@ func _process(_delta: float) -> void:
         "future_traffic":
             var speed := float(scene_params.get("vehicle_speed", 8.0))
             for i in range(cars.size()):
-                cars[i].position.z = -19.0 + float(i) * 7.0 + t * speed
+                cars[i].position.z = 8.0 - float(i) * 4.0 - t * speed
                 cars[i].position.y = 2.1 + 0.55 * float(i) + 0.10 * sin(t * 4.0 + i)
                 cars[i].rotation.y = 0.09 * sin(t * 2.0 + i)
         "forest_storm":
