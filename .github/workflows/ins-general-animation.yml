@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ins-godot-motion-\${{ github.ref }}
+  group: ins-godot-motion-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -39,8 +39,11 @@ jobs:
 
       - name: Validate Godot scripts and load project (no video credits)
         run: |
-          ins-godot --headless --path godot-studio --editor --import --quit
-          ins-godot --headless --path godot-studio --quit-after 2
+          set -o pipefail
+          ins-godot --headless --path godot-studio --editor --import --quit 2>&1 | tee /tmp/ins-import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/ins-import.log
+          ins-godot --headless --path godot-studio --quit-after 2 2>&1 | tee /tmp/ins-check.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/ins-check.log
 
       - name: Render three visually unrelated 3D genres on CPU
         run: |
@@ -54,6 +57,7 @@ jobs:
                 --resolution 640x360 --fixed-fps 15 --quit-after 45 \
                 --write-movie "$PWD/output/$scene.avi"
             test -s "output/$scene.avi"
+            ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "output/$scene.avi"
             ffmpeg -y -v error -i "output/$scene.avi" -an -c:v libx264 \
               -pix_fmt yuv420p -preset veryfast -crf 20 -r 15 "output/$scene.mp4"
             test -s "output/$scene.mp4"
@@ -85,7 +89,7 @@ jobs:
       - name: Publish MP4 and visual proof in GitHub Releases
         if: github.ref == 'refs/heads/main'
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           TAG="ins-3genre-$GITHUB_RUN_ID"
           gh release create "$TAG" \
@@ -103,7 +107,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ins-general-animation-\${{ github.run_id }}
+          name: ins-general-animation-${{ github.run_id }}
           path: |
             output/*.mp4
             output/contact_sheet.jpg
