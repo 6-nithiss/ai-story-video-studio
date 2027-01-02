@@ -2,7 +2,7 @@
 
 ## Android / browser workflow
 1. Open [Cinematic Cartoon - paste script to MP4](https://github.com/6-nithiss/ai-story-video-studio/actions/workflows/cartoon-script-studio.yml).
-2. Tap **Run workflow**, paste *plain English narration* into `script`, then tap the green **Run workflow**.
+2. Tap **Run workflow**, paste narration, select **16:9** for landscape or **9:16** for Shorts/Reels, then tap the green **Run workflow**.
 3. Open the finished workflow run. The **Your video is ready** link in its Summary goes straight to an MP4. No ZIP and no ChatGPT needed.
 
 Input: English narration, maximum **1,800 characters**. The workflow creates:
@@ -10,7 +10,7 @@ Input: English narration, maximum **1,800 characters**. The workflow creates:
 - Multiple shots with scenery selected by words in the script and camera changes.
 - English neural narration (Edge TTS) automatically.
 - **Burned-in, highlighted word-timed subtitles**, aligned to the spoken audio.
-- 1080 × 1920 H.264/AAC MP4, uploaded as a GitHub Release with preview contact sheet.
+- **16:9 landscape 1920 × 1080** (default) or **9:16 portrait 1080 × 1920**, H.264/AAC MP4, uploaded as a GitHub Release with preview contact sheet.
 
 ## How it works
 `pipeline.py narrate` gets real word boundary timestamps alongside the MP3.
