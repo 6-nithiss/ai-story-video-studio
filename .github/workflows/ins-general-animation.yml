@@ -1,0 +1,111 @@
+name: INS Universal Animation - three genre 3D proof
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'godot-studio/**'
+      - '.github/workflows/ins-general-animation.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ins-godot-motion-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify source catalog and scene diversity
+        run: python godot-studio/validate.py
+
+      - name: Install CPU-compatible Godot 4.8 and FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb ffmpeg unzip libgl1-mesa-dri libgl1 libxi6 libxcursor1 libxrandr2 libxinerama1 libxrender1
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip \
+            -o /tmp/ins-godot.zip
+          unzip -q /tmp/ins-godot.zip -d /tmp
+          sudo cp /tmp/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/ins-godot
+          sudo chmod +x /usr/local/bin/ins-godot
+          ins-godot --version
+          ffmpeg -version | head -1
+
+      - name: Validate Godot scripts and load project (no video credits)
+        run: |
+          ins-godot --headless --path godot-studio --editor --import --quit
+          ins-godot --headless --path godot-studio --quit-after 2
+
+      - name: Render three visually unrelated 3D genres on CPU
+        run: |
+          mkdir -p output
+          for scene in scale_shift future_traffic forest_storm; do
+            echo "::group::Rendering $scene"
+            INS_SCENE="$scene" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+              xvfb-run -a -s '-screen 0 960x540x24' \
+              ins-godot --path godot-studio --rendering-method gl_compatibility \
+                --rendering-driver opengl3 --audio-driver Dummy \
+                --resolution 640x360 --fixed-fps 15 --quit-after 45 \
+                --write-movie "$PWD/output/$scene.avi"
+            test -s "output/$scene.avi"
+            ffmpeg -y -v error -i "output/$scene.avi" -an -c:v libx264 \
+              -pix_fmt yuv420p -preset veryfast -crf 20 -r 15 "output/$scene.mp4"
+            test -s "output/$scene.mp4"
+            rm -f "output/$scene.avi"
+            echo "::endgroup::"
+          done
+
+      - name: Verify actual MP4 motion and create six-image preview
+        run: |
+          python -m pip install --disable-pip-version-check -q Pillow
+          python godot-studio/validate.py output
+
+      - name: Combine scene MP4s, no voice or watermark
+        run: |
+          printf "file '%s'\n" \
+            "$PWD/output/scale_shift.mp4" \
+            "$PWD/output/future_traffic.mp4" \
+            "$PWD/output/forest_storm.mp4" > output/scenes.txt
+          ffmpeg -y -v error -safe 0 -f concat -i output/scenes.txt \
+            -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 20 \
+            -an output/ins_3genre_preview.mp4
+          test -s output/ins_3genre_preview.mp4
+          ffprobe -v error -show_entries format=duration \
+            -of default=nw=1 output/ins_3genre_preview.mp4
+          echo "## Three-genre procedural 3D proof" >> "$GITHUB_STEP_SUMMARY"
+          echo "Scenes: shrinking human + cat; flying city traffic; bending storm trees + debris." >> "$GITHUB_STEP_SUMMARY"
+          echo "No paid AI video service, license credits, or watermarked assets." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish MP4 and visual proof in GitHub Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          TAG="ins-3genre-$GITHUB_RUN_ID"
+          gh release create "$TAG" \
+            output/ins_3genre_preview.mp4 \
+            output/contact_sheet.jpg \
+            output/scale_shift.mp4 \
+            output/future_traffic.mp4 \
+            output/forest_storm.mp4 \
+            --title "INS three-genre Godot animation proof" \
+            --notes "CPU-generated 3D motion proof: scale-changing human/cat, flying city cars, storm physics. Silent prototype, not yet full script-to-video."
+          printf '### Direct MP4\nhttps://github.com/%s/releases/download/%s/ins_3genre_preview.mp4\n' \
+            "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save preview videos and QA sheet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ins-general-animation-\${{ github.run_id }}
+          path: |
+            output/*.mp4
+            output/contact_sheet.jpg
+          if-no-files-found: warn
+          retention-days: 7
