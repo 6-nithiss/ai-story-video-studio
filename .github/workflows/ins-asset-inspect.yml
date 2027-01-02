@@ -1,41 +1,20 @@
-name: INS Verify Free Character and Environment Assets
+name: INS - CC0 Nature File Inspection
 on:
   push:
     paths:
       - '.github/workflows/ins-asset-inspect.yml'
-      - 'ins-polished/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - name: Download CC0 files and verify hashes before using
+      - name: Verify Kenney Nature Kit and list GLBs
         run: |
-          mkdir -p /tmp/ins-assets
-          cd /tmp/ins-assets
-          curl -fLsS --retry 3 'https://github.com/WaviestSun/atelier-packs/releases/download/packs-2/kenney_nature-kit.zip' -o nature.zip
+          curl -fLsS --retry 3 https://github.com/WaviestSun/atelier-packs/releases/download/packs-2/kenney_nature-kit.zip -o nature.zip
           printf '%s  %s\n' 'fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d' nature.zip | sha256sum -c
-          curl -fLsS --retry 3 'https://github.com/WaviestSun/atelier-packs/releases/download/packs-2/Universal-Base-Characters-Standard.zip' -o characters.zip
-          printf '%s  %s\n' 'fdbf1804c90dfc1ea03e992bff7da2dfd1a79318e13270a660180f9308455f40' characters.zip | sha256sum -c
-          curl -fLsS --retry 3 'https://github.com/WaviestSun/atelier-packs/releases/download/characters-1/UAL1_Standard.glb' -o animations.glb
-          printf '%s  %s\n' '69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997' animations.glb | sha256sum -c
-          echo "NATURE GLBS:"
-          unzip -Z1 nature.zip | grep -Ei '\.(glb|gltf)$' | head -60 || true
-          echo "NATURE SELECTED SCENE MODELS:"
-          unzip -Z1 nature.zip | grep -Ei '/(tree|rock|bush|plant|grass|flower|log|trunk|mushroom|fence|ground|path)[^/]*\.glb
-          unzip -Z1 characters.zip | grep -Ei '\.(glb|gltf)$' | head -100 || true
-          echo "OTHER CHARACTER MODELS:"
-          unzip -Z1 characters.zip | grep -Ei '\.(fbx|obj|blend)$' | head -30 || true
-          echo "ASSET SIZES:"
-          ls -lh *.zip *.glb
- | head -75 || true
-          echo "CHARACTER GLBS:"
-          unzip -Z1 characters.zip | grep -Ei '\.(glb|gltf)$' | head -100 || true
-          echo "OTHER CHARACTER MODELS:"
-          unzip -Z1 characters.zip | grep -Ei '\.(fbx|obj|blend)$' | head -30 || true
-          echo "ASSET SIZES:"
-          ls -lh *.zip *.glb
+          echo "SELECTED_ASSETS_BEGIN"
+          unzip -Z1 nature.zip | grep -Ei '(tree|rock|bush|plant|grass|flower|log|trunk|mushroom|ground|path).*\.glb$' | head -100 || true
+          echo "SELECTED_ASSETS_END"
