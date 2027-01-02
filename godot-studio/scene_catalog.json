@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "description": "Initial coverage demonstration: characters, technology, weather. Not natural-language text-to-animation yet.",
+  "scenes": [
+    {
+      "id": "scale_shift",
+      "category": "characters",
+      "action": "human_shrinks_while_cat_approaches",
+      "setting": "room",
+      "duration_seconds": 3,
+      "params": {
+        "human_final_scale": 0.25,
+        "cat_approach": 2.2
+      }
+    },
+    {
+      "id": "future_traffic",
+      "category": "vehicles",
+      "action": "flying_vehicles_travel_through_city",
+      "setting": "futuristic_city",
+      "duration_seconds": 3,
+      "params": {
+        "vehicle_speed": 8,
+        "traffic_density": 4
+      }
+    },
+    {
+      "id": "forest_storm",
+      "category": "weather",
+      "action": "wind_bends_trees_and_carries_debris",
+      "setting": "forest",
+      "duration_seconds": 3,
+      "params": {
+        "wind_strength": 0.65,
+        "rain_count": 38
+      }
+    }
+  ]
+}
