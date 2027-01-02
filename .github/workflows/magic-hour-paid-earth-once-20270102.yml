@@ -1,0 +1,66 @@
+name: Authorized one-time Magic Hour Earth test (72-credit cap)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/magic-hour-paid-earth-once-20270102.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  earth:
+    if: github.event.head_commit.message == 'Trigger approved Magic Hour 72-credit Earth test 2027-01-02'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      MAGIC_HOUR_API_KEY: ${{ secrets.MAGIC_HOUR_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      OUT: magic-hour-earth-20270102
+      TAG: magichour-earth-once-20270102
+      SCRIPT: 'What if Earth suddenly stopped spinning? The atmosphere would continue rushing eastward, creating devastating winds across cities. Massive ocean waves would surge inland, flooding coastlines and destroying everything in their path.'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prevent duplicate paid requests even on manual job reruns
+        id: reserve
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Existing one-time reservation found. No paid request will be repeated."
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+          else
+            gh release create "$TAG" --title "Earth test - one-time credit reservation" \
+              --notes "One-time authorization of at most 72 Magic Hour credits. Reservation occurs before POST to prevent duplicate spending on retries."
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify storyboard and read-only API estimate
+        if: steps.reserve.outputs.allowed == 'true'
+        run: |
+          python magic-hour/studio.py selftest
+          python magic-hour/studio.py estimate --script "$SCRIPT" \
+            --scenes 1 --seconds 3 --out "$OUT"
+
+      - name: Generate one 3-second Earth video only, strict 72-credit cap
+        if: steps.reserve.outputs.allowed == 'true'
+        run: |
+          python magic-hour/studio.py generate --approved --limit 72 \
+            --script "$SCRIPT" --scenes 1 --seconds 3 --out "$OUT"
+
+      - name: Publish video only if successful
+        if: success() && steps.reserve.outputs.allowed == 'true'
+        run: |
+          test -s "$OUT/final.mp4"
+          gh release upload "$TAG" "$OUT/final.mp4" "$OUT/earth.mp4" --clobber
+          URL="$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name=="final.mp4") | .url')"
+          printf '### Verified Earth scene\n%s\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL"
+
+      - name: Preserve diagnostics, original IDs, and any rendered frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: magichour-earth-once-20270102-${{ github.run_id }}
+          path: magic-hour-earth-20270102/
+          if-no-files-found: ignore
+          retention-days: 14
