@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "name": "Kenney Nature Kit",
+      "original_source": "https://kenney.nl/assets/nature-kit",
+      "redistribution_source": "https://github.com/WaviestSun/atelier-packs/releases/download/packs-2/kenney_nature-kit.zip",
+      "sha256": "fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d",
+      "license": "CC0-1.0",
+      "purpose": "detailed premade trees rocks shrubs and logs"
+    },
+    {
+      "name": "Khronos Fox glTF",
+      "original_source": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox",
+      "redistribution_source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb",
+      "license": "CC-BY-4.0 for rigging/animation and glTF conversion, CC0 base model; creator credits required",
+      "credits": "Model: PixelMannen (CC0); rig and animation: tomkranis (CC BY 4.0); glTF conversion: AsoboStudio and scurest (CC BY 4.0)",
+      "purpose": "proper skinned character with Run, Walk and Survey cycles"
+    }
+  ]
+}
