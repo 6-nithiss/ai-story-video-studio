@@ -1,0 +1,33 @@
+name: Magic Hour API offline validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'magic-hour/**'
+      - '.github/workflows/magic-hour-*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax check (zero credits)
+        run: python -m py_compile magic-hour/studio.py
+      - name: Verify visual scene planning (zero credits)
+        run: python magic-hour/studio.py selftest
+      - name: Make no-cost sample storyboard
+        run: |
+          python magic-hour/studio.py plan --scenes 3 --seconds 3 --out sample-storyboard
+          python - <<'PY'
+          import json
+          p=json.load(open('sample-storyboard/storyboard.json'))
+          assert len(p['shots']) == 3
+          assert [s['id'] for s in p['shots']] == ['earth','wind','ocean']
+          assert all(s['model'] == 'ltx-2.5' for s in p['shots'])
+          print('PASS: 3 distinct science events, no external API call')
+          PY
