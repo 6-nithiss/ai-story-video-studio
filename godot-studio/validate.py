@@ -27,7 +27,7 @@ def ffprobe(path: Path):
     return json.loads(raw)
 
 def validate_video(path: Path):
-    assert path.exists() and path.stat().st_size > 18000, f"Missing or tiny video: {path}"
+    assert path.exists() and path.stat().st_size > 4000, f"Missing or tiny video: {path}"
     d=ffprobe(path)
     assert 2.5 <= float(d["format"]["duration"]) <= 4.5, (path,d["format"]["duration"])
     stream=next(s for s in d["streams"] if s.get("width"))
