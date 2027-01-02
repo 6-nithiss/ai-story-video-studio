@@ -201,13 +201,13 @@ func _forest() -> void:
     # Forest uses CC0 premade meshes, all loaded from verified archive.
     for side in [-1.0, 1.0]:
         for k in range(22):
-            var x := float(k) * 1.6 - 17.0 + rng.randf_range(-0.6, 0.6)
-            var z := side * rng.randf_range(3.2, 9.6)
+            var x: float = float(k) * 1.6 - 17.0 + rng.randf_range(-0.6, 0.6)
+            var z: float = side * rng.randf_range(3.2, 9.6)
             var tree := tree_meshes[rng.randi_range(0, tree_meshes.size()-1)]
             _spawn(tree, Vector3(x, 0, z), rng.randf_range(3.9, 6.0), rng.randf_range(-PI, PI))
         for k in range(35):
-            var x := rng.randf_range(-17, 18)
-            var z := side * rng.randf_range(1.7, 8.5)
+            var x: float = rng.randf_range(-17, 18)
+            var z: float = side * rng.randf_range(1.7, 8.5)
             if shrub_meshes.size() > 0:
                 _spawn(shrub_meshes[rng.randi_range(0, shrub_meshes.size()-1)],
                     Vector3(x, 0, z), rng.randf_range(2.0, 3.7), rng.randf_range(-PI, PI))
@@ -215,8 +215,8 @@ func _forest() -> void:
                 _spawn(rock_meshes[rng.randi_range(0, rock_meshes.size()-1)],
                     Vector3(x, 0, z), rng.randf_range(2.0, 3.7), rng.randf_range(-PI, PI))
         for k in range(28):
-            var x := rng.randf_range(-16, 18)
-            var z := side * rng.randf_range(2.0, 8.4)
+            var x: float = rng.randf_range(-16, 18)
+            var z: float = side * rng.randf_range(2.0, 8.4)
             _spawn(rock_meshes[rng.randi_range(0, rock_meshes.size()-1)],
                 Vector3(x, 0, z), rng.randf_range(1.1, 3.0), rng.randf_range(-PI, PI))
     # Actual GLB log in the fox's path near its jumping beat.
