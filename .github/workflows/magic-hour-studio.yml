@@ -1,0 +1,109 @@
+name: Magic Hour - Storyboard and AI scenes
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Your narration (max 1800 characters)"
+        required: true
+        type: string
+        default: "What if Earth stopped spinning? Winds race across cities. Oceans flood the coasts."
+      scenes:
+        description: "Number of event-specific shots (test one first)"
+        required: true
+        type: choice
+        options: ['1', '2', '3']
+        default: '1'
+      seconds:
+        description: "Seconds per shot"
+        required: true
+        type: choice
+        options: ['2', '3', '4', '5', '6']
+        default: '3'
+      mode:
+        description: "Plan = free; Estimate = free API read; Generate = paid"
+        required: true
+        type: choice
+        options: ['plan', 'estimate', 'generate']
+        default: 'plan'
+      max_credits:
+        description: "Strict maximum credits allowed to spend (default 0)"
+        required: true
+        type: string
+        default: '0'
+      confirm_spending:
+        description: "Tick to authorize paid video generation"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  movie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      MAGIC_HOUR_API_KEY: ${{ secrets.MAGIC_HOUR_API_KEY }}
+      OUTPUT: magic-hour-output
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline tests - no API calls
+        run: python magic-hour/studio.py selftest
+
+      - name: Make approved narration input available
+        env:
+          SCRIPT_INPUT: ${{ inputs.script }}
+        run: printf '%s' "$SCRIPT_INPUT" > "$RUNNER_TEMP/narration.txt"
+
+      - name: Plan distinct visual shots (no credits)
+        env:
+          INPUT_SCENES: ${{ inputs.scenes }}
+          INPUT_SECONDS: ${{ inputs.seconds }}
+        run: |
+          python magic-hour/studio.py plan --script "$(cat "$RUNNER_TEMP/narration.txt")" \
+            --scenes "$INPUT_SCENES" --seconds "$INPUT_SECONDS" --out "$OUTPUT"
+          printf '## Event-specific storyboard\n\n' >> "$GITHUB_STEP_SUMMARY"
+          cat "$OUTPUT/storyboard.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify estimated API cost - read only
+        if: inputs.mode == 'estimate' || inputs.mode == 'generate'
+        env:
+          INPUT_SCENES: ${{ inputs.scenes }}
+          INPUT_SECONDS: ${{ inputs.seconds }}
+        run: |
+          test -n "$MAGIC_HOUR_API_KEY" || { echo "Add MAGIC_HOUR_API_KEY in repository Actions secrets." >&2; exit 1; }
+          python magic-hour/studio.py estimate --script "$(cat "$RUNNER_TEMP/narration.txt")" \
+            --scenes "$INPUT_SCENES" --seconds "$INPUT_SECONDS" --out "$OUTPUT"
+          printf '\n## Credit estimate (no credits charged)\n\n' >> "$GITHUB_STEP_SUMMARY"
+          cat "$OUTPUT/costs.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Explicit approval and hard credit limit
+        if: inputs.mode == 'generate'
+        env:
+          APPROVED: ${{ inputs.confirm_spending }}
+          LIMIT: ${{ inputs.max_credits }}
+        run: |
+          test "$APPROVED" = "true" || { echo "Not authorized; no paid request." >&2; exit 1; }
+          [[ "$LIMIT" =~ ^[0-9]+$ ]] && [ "$LIMIT" -gt 0 ] || { echo "Credit cap must be a positive number." >&2; exit 1; }
+
+      - name: Generate scene-specific video clips (charges credits)
+        if: inputs.mode == 'generate' && inputs.confirm_spending
+        env:
+          INPUT_SCENES: ${{ inputs.scenes }}
+          INPUT_SECONDS: ${{ inputs.seconds }}
+          LIMIT: ${{ inputs.max_credits }}
+        run: |
+          python magic-hour/studio.py generate --approved --limit "$LIMIT" \
+            --script "$(cat "$RUNNER_TEMP/narration.txt")" \
+            --scenes "$INPUT_SCENES" --seconds "$INPUT_SECONDS" --out "$OUTPUT"
+
+      - name: Save storyboard, estimate, project IDs and completed clips
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: magic-hour-${{ github.run_id }}
+          path: magic-hour-output/
+          if-no-files-found: warn
+          retention-days: 14
