@@ -1,0 +1,37 @@
+name: Recover existing paid Earth clip without generating again
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/magic-hour-recover-earth-20270102.yml'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  recover:
+    if: github.event.head_commit.message == 'Recover existing Magic Hour Earth preview without spending credits 2027-01-02'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download previously generated MP4 from original workflow run
+        run: |
+          gh run download 53273257752 -R "$GITHUB_REPOSITORY" \
+            --name magichour-earth-once-20270102-53273257752 \
+            --dir recovered
+          find recovered -maxdepth 2 -type f -printf '%p (%s bytes)\n'
+          test -s recovered/earth.mp4
+          cp recovered/earth.mp4 recovered/final.mp4
+          test "$(stat -c %s recovered/final.mp4)" -gt 20000
+
+      - name: Publish original 16:9 clip to previously reserved release
+        run: |
+          gh release upload magichour-earth-once-20270102 recovered/final.mp4 --clobber
+          URL="$(gh release view magichour-earth-once-20270102 --json assets --jq '.assets[] | select(.name=="final.mp4") | .url')"
+          test -n "$URL"
+          printf '### Recovered original video - no new generation or credits\n%s\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL"
