@@ -169,7 +169,7 @@ func _future_city() -> void:
     for side in [-1.0, 1.0]:
         for i in range(9):
             var h := rng.randf_range(4.5, 13.0)
-            var x := side * rng.randf_range(5.0, 8.1)
+            var x: float = float(side) * rng.randf_range(5.0, 8.1)
             var z := float(i) * 5.0 - 21.0
             var shade := Color(0.12, rng.randf_range(0.19, 0.31), rng.randf_range(0.34, 0.47))
             _box(self, Vector3(x, h/2.0, z), Vector3(3.2, h, 3.1), shade)
